@@ -19,14 +19,14 @@
   "dependencies": {
     "@fastify/cors": "^11.3.0",
     "@fastify/helmet": "^13.1.0",
-    "@fastify/jwt": "^10.1.0",
-    "@fastify/static": "^10.1.2",
+    "@fastify/jwt": "^10.2.8",
+    "@fastify/static": "^10.1.12",
     "@fastify/swagger": "^9.8.1",
     "@redocly/openapi-core": "^2.35.1",
     "argon2": "^0.44.0",
     "better-sqlite3": "^12.11.1",
     "drizzle-orm": "^0.45.2",
-    "fastify": "^5.12.3",
+    "fastify": "^5.12.8",
     "quickjs-emscripten": "^0.32.0",
     "swagger2openapi": "^7.0.8",
     "yaml": "2.9.0"

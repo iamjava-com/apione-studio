@@ -40,13 +40,14 @@ after(async () => app.close());
 
 test('an absolute-form request target still meets the auth gate', async () => {
   // The router strips the origin before matching; a gate reading req.url does not.
-  for (const target of [
-    `http://127.0.0.1:${port}/api/projects/import/preview`,
-    'https://evil.example/api/projects/import/preview',
-    'http:///api/projects/import/preview',
-  ]) {
+  // The router rejects a host-less target as a bad URL (400) before any handler or gate runs.
+  for (const [target, expected] of [
+    [`http://127.0.0.1:${port}/api/projects/import/preview`, 401],
+    ['https://evil.example/api/projects/import/preview', 401],
+    ['http:///api/projects/import/preview', 400],
+  ] as const) {
     const r = await rawRequest(`POST ${target}`, PREVIEW);
-    assert.equal(r.status, 401, `${target} answered ${r.status}: ${r.body}`);
+    assert.equal(r.status, expected, `${target} answered ${r.status}: ${r.body}`);
   }
 });
 
