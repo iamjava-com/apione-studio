@@ -6,7 +6,7 @@ import { authenticate, msg } from './helpers';
 // After logout the gate must flip to login, proving needsSetup went false.
 test('after first-run setup + logout, the gate shows login (not create-admin)', async ({ page }) => {
   await authenticate(page); // first run → creates the admin, lands in the app
-  await page.getByText('@admin').hover(); // reveal the account menu
+  await page.getByLabel('account-menu').hover(); // reveal the account menu
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page.getByLabel('auth-submit')).toHaveText(msg('login')); // login gate, not Create admin
 });
@@ -14,7 +14,7 @@ test('after first-run setup + logout, the gate shows login (not create-admin)', 
 // Self-service change-password: both guard paths (kept failing so the admin password is untouched).
 test('change-password dialog guards mismatch and wrong current password', async ({ page }) => {
   await authenticate(page);
-  await page.getByText('@admin').hover();
+  await page.getByLabel('account-menu').hover();
   await page.getByRole('button', { name: 'Change password' }).click();
 
   // Confirm mismatch → client-side guard.

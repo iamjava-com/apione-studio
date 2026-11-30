@@ -43,7 +43,7 @@ test('a list that is still on its way shows a placeholder, not an empty list', a
     route.request().method() === 'GET' ? slow(route, 1200) : route.continue(),
   );
 
-  await page.getByText('@admin').hover();
+  await page.getByLabel('account-menu').hover();
   await page.getByRole('button', { name: 'API Token' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.locator('[aria-busy]')).toBeVisible();
