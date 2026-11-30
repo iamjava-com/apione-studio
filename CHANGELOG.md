@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.2](https://github.com/iamjava-com/apione-studio/compare/v1.2.1...v1.2.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* change analysis no longer resolves $refs or reports a failed diff as "no changes" ([#37](https://github.com/iamjava-com/apione-studio/issues/37)) ([a6fc24c](https://github.com/iamjava-com/apione-studio/commit/a6fc24cbc02e931b35f47ebd9b79c2698eb115ec))
+* usernames show without an @ prefix ([#35](https://github.com/iamjava-com/apione-studio/issues/35)) ([6c440b6](https://github.com/iamjava-com/apione-studio/commit/6c440b6e9f05da667727eba1b0fe6b32aee595d5))
+
 ## [1.2.1](https://github.com/iamjava-com/apione-studio/compare/v1.2.0...v1.2.1) (2026-11-30)
 
 
