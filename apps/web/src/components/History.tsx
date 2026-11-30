@@ -70,7 +70,8 @@ export function History({
   const [base, setBase] = useState<number | 'prev'>('prev'); // compare against (left side)
   const [baseText, setBaseText] = useState<string | null>(null);
   const [targetText, setTargetText] = useState<string | null>(null);
-  const [changes, setChanges] = useState<BreakingReport | null>(null);
+  // 'failed' = the changelog read failed; the text diff still shows, with a line saying so.
+  const [changes, setChanges] = useState<BreakingReport | 'failed' | null>(null);
   const [expandAll, setExpandAll] = useState(false);
   const [fileDiff, setFileDiff] = useState(false); // the whole-file text diff instead of the changelog
   const act = useBusy();
@@ -126,9 +127,9 @@ export function History({
         setTargetText(null);
       });
     api
-      .changelog(projectId, baseNo, target)
+      .changelog(projectId, baseNo, target, path)
       .then((r) => live && setChanges(r))
-      .catch(() => live && setChanges(null))
+      .catch(() => live && setChanges('failed'))
       .finally(() => live && setComparing(false));
     return () => {
       live = false;
@@ -147,8 +148,9 @@ export function History({
   };
 
   const olderThanTarget = (versionList ?? []).filter((v) => target != null && v.versionNo < target);
-  // The text diff is the fallback when the engine is missing, and a choice otherwise.
-  const showText = changes != null && (!changes.available || fileDiff);
+  const semantic = changes != null && changes !== 'failed' && changes.available && !changes.unsupported;
+  // The text diff is the fallback when there is no semantic one, and a choice otherwise.
+  const showText = changes != null && (!semantic || fileDiff);
 
   return (
     <div className="flex h-full flex-col">
@@ -204,7 +206,7 @@ export function History({
             <span className="font-mono text-[12px] text-faint">
               {hasBase ? `v${baseNo}` : '—'} → v{target}
             </span>
-            {hasBase && changes?.available && (
+            {hasBase && semantic && (
               <button
                 className="text-[12px] text-muted underline-offset-2 hover:text-text hover:underline"
                 onClick={() => setFileDiff((x) => !x)}
@@ -231,7 +233,11 @@ export function History({
           {/* one line of counts: what the changelog holds, and why it is missing when it is */}
           {hasBase && changes && (
             <div className="border-b border-border px-3 py-1.5 text-[12px]">
-              {!changes.available ? (
+              {changes === 'failed' ? (
+                <span className="text-delete">{t('diffSemanticFailed')}</span>
+              ) : changes.unsupported ? (
+                <span className="text-faint">{t('diffMultiFile')}</span>
+              ) : !changes.available ? (
                 <span className="text-faint">{t('oasdiffMissing')}</span>
               ) : changes.errorCount + changes.warnCount === 0 ? (
                 <span className="text-post">✓ {t('breakingNone')}</span>

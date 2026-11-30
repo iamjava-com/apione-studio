@@ -47,7 +47,7 @@ const pathQuery = {
  * A named code rather than 404: the path is real, it is just not this API's to touch, and a caller
  * told "not found" would reasonably retry with a different spelling.
  */
-function assertSpecPath(filePath: string): void {
+export function assertSpecPath(filePath: string): void {
   if (isMockPath(filePath)) {
     throw new ValidationError(`mocks/ is mock storage, not a spec file: ${filePath}`, 'mock_path_reserved');
   }

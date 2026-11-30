@@ -98,6 +98,8 @@ export interface BreakingReport {
   errorCount: number;
   warnCount: number;
   changes: BreakingChange[];
+  /** No semantic diff was attempted: the file is not the root, or the root `$ref`s other files. */
+  unsupported: 'multi_file' | null;
 }
 
 export interface GraphNode {
@@ -187,10 +189,11 @@ function unauthorized(): void {
 }
 
 const enc = (p: string) => p.split('/').map(encodeURIComponent).join('/');
-function versionsQuery(id: string, route: string, base?: number, target?: number): string {
+function versionsQuery(id: string, route: string, base?: number, target?: number, path?: string): string {
   const q = new URLSearchParams();
   if (base) q.set('base', String(base));
   if (target) q.set('target', String(target));
+  if (path) q.set('path', path);
   const qs = q.toString();
   return `/api/projects/${id}/${route}${qs ? `?${qs}` : ''}`;
 }
@@ -233,8 +236,8 @@ export const api = {
   lint: (id: string) => http<LintResult>('GET', `/api/projects/${id}/lint`),
   breaking: (id: string, base?: number, target?: number) =>
     http<BreakingReport>('GET', versionsQuery(id, 'breaking', base, target)),
-  changelog: (id: string, base?: number, target?: number) =>
-    http<BreakingReport>('GET', versionsQuery(id, 'changelog', base, target)),
+  changelog: (id: string, base?: number, target?: number, path?: string) =>
+    http<BreakingReport>('GET', versionsQuery(id, 'changelog', base, target, path)),
   graph: (id: string) => http<GraphResult>('GET', `/api/projects/${id}/graph`),
 
   // ── workflow stages (kept out of the spec: setting one writes no version) ──

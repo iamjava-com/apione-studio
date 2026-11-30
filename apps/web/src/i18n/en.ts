@@ -47,6 +47,8 @@ export const en = {
   version: 'v{{version}}',
   breakingNone: 'No breaking changes.',
   oasdiffMissing: 'oasdiff engine not installed — breaking-change detection is unavailable.',
+  diffMultiFile: 'Change analysis covers single-file specs only; this is a text diff.',
+  diffSemanticFailed: 'Change analysis failed; this is a text diff.',
   errors: '{{count}} errors',
   warnings: '{{count}} warnings',
   conflict: 'Conflict: this design changed (now v{{version}}). Reload to get the latest.',

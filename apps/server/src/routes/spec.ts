@@ -7,6 +7,7 @@ import { importSpec, type ImportFormat } from '../services/import-service.js';
 import { getProject } from '../services/project-service.js';
 import { requirePermission } from '../auth.js';
 import { renderStandalonePage } from '../engines/scalar.js';
+import { assertSpecPath } from './files.js';
 import { TAG, anyObject, breakingReport, errorResponse, graphResult, lintResult, projectIdParam } from './schemas.js';
 
 const canRead = { preHandler: requirePermission('spec:read') };
@@ -25,6 +26,19 @@ const exportQuery = {
     },
   },
 };
+
+const diffQuery = {
+  type: 'object',
+  properties: {
+    base: { type: 'integer', minimum: 1 },
+    target: { type: 'integer', minimum: 1 },
+    path: {
+      type: 'string',
+      description: 'Project-relative file path whose versions `base`/`target` count; default the root spec',
+    },
+  },
+};
+type DiffQuery = { base?: number; target?: number; path?: string };
 
 /** Project-level spec operations powered by the openapi-core engine + Scalar docs. */
 export async function specRoutes(app: FastifyInstance): Promise<void> {
@@ -196,19 +210,17 @@ export async function specRoutes(app: FastifyInstance): Promise<void> {
         tags: [TAG.spec],
         summary: 'Breaking changes between two versions of the spec',
         description:
-          'Defaults to the previous version against the current one. `available: false` means the oasdiff engine is not installed.',
+          'Defaults to the previous version of the root spec against the current one. `available: false` means the oasdiff engine is not installed; `unsupported: "multi_file"` means no semantic diff was attempted, because `path` is not the root or the root `$ref`s other files.',
         params: projectIdParam,
-        querystring: {
-          type: 'object',
-          properties: { base: { type: 'integer', minimum: 1 }, target: { type: 'integer', minimum: 1 } },
-        },
-        response: { 200: breakingReport, ...readErrors },
+        querystring: diffQuery,
+        response: { 200: breakingReport, ...readErrors, 400: errorResponse },
       },
     },
     async (req) => {
       const { projectId } = req.params as { projectId: string };
-      const { base, target } = req.query as { base?: number; target?: number };
-      return spec.breakingProject(projectId, base, target);
+      const { base, target, path } = req.query as DiffQuery;
+      if (path) assertSpecPath(path);
+      return spec.breakingProject(projectId, base, target, path);
     },
   );
 
@@ -221,20 +233,17 @@ export async function specRoutes(app: FastifyInstance): Promise<void> {
       schema: {
         tags: [TAG.spec],
         summary: 'Every semantic change between two versions of the spec',
-        description:
-          'Like /breaking, info-level changes included. Defaults to the previous version against the current one. `available: false` means the oasdiff engine is not installed.',
+        description: 'Like /breaking, info-level changes included, with the same `available` and `unsupported` flags.',
         params: projectIdParam,
-        querystring: {
-          type: 'object',
-          properties: { base: { type: 'integer', minimum: 1 }, target: { type: 'integer', minimum: 1 } },
-        },
-        response: { 200: breakingReport, ...readErrors },
+        querystring: diffQuery,
+        response: { 200: breakingReport, ...readErrors, 400: errorResponse },
       },
     },
     async (req) => {
       const { projectId } = req.params as { projectId: string };
-      const { base, target } = req.query as { base?: number; target?: number };
-      return spec.changelogProject(projectId, base, target);
+      const { base, target, path } = req.query as DiffQuery;
+      if (path) assertSpecPath(path);
+      return spec.changelogProject(projectId, base, target, path);
     },
   );
 }

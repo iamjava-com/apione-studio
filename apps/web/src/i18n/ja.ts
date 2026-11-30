@@ -50,6 +50,8 @@ export const ja: Record<keyof TranslationKeys, string> = {
   version: 'v{{version}}',
   breakingNone: '破壊的変更はありません。',
   oasdiffMissing: 'oasdiff エンジンがインストールされていません——破壊的変更の検出は利用できません。',
+  diffMultiFile: '変更の分析は単一ファイルの仕様のみ対応しています。以下はテキスト差分です。',
+  diffSemanticFailed: '変更の分析に失敗しました。以下はテキスト差分です。',
   errors: 'エラー {{count}} 件',
   warnings: '警告 {{count}} 件',
   conflict: '競合：この設計は変更されました（現在 v{{version}}）。最新を取得するには再読み込みしてください。',

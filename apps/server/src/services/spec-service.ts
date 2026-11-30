@@ -114,8 +114,20 @@ export interface ChangeReport {
   errorCount: number;
   warnCount: number;
   changes: oasdiff.Change[];
+  /** Set when no semantic diff was attempted: `multi_file` = the file is not the root, or a side
+   *  has a non-local `$ref`. oasdiff resolves `$ref`s itself, outside the project-directory check
+   *  in the engine adapter, so content with one must never reach it. */
+  unsupported: 'multi_file' | null;
 }
 export type BreakingReport = ChangeReport;
+
+// A text scan, not a parse: this runs on the request thread, and parsing a 1 MB spec twice blocks
+// it for about a second. A `$ref:` that only appears inside a description errs toward "unsupported".
+const REF_VALUE = /["']?\$ref["']?\s*:\s*["']?([^\s"',}]+)/g;
+function hasExternalRef(content: string): boolean {
+  for (const m of content.matchAll(REF_VALUE)) if (!m[1]!.startsWith('#')) return true;
+  return false;
+}
 
 /**
  * Semantic diff of two saved versions of a spec file, base → target: breaking changes only, or
@@ -133,44 +145,46 @@ async function changesForFile(
   const target = targetVersion ?? current.version;
   const base = baseVersion ?? target - 1;
   const available = await oasdiff.isAvailable();
+  const empty = { available, targetVersion: target, errorCount: 0, warnCount: 0, changes: [], unsupported: null };
 
-  if (base < 1 || base >= target || target < 1 || target > current.version) {
-    return { available, baseVersion: null, targetVersion: target, errorCount: 0, warnCount: 0, changes: [] };
-  }
-  if (!available) {
-    return { available, baseVersion: base, targetVersion: target, errorCount: 0, warnCount: 0, changes: [] };
-  }
+  if (base < 1 || base >= target || target < 1 || target > current.version) return { ...empty, baseVersion: null };
+  if (filePath !== rootFileName(projectId)) return { ...empty, baseVersion: base, unsupported: 'multi_file' };
 
   const baseContent = fsvc.getVersionContent(projectId, filePath, base).content;
   const targetContent =
     target === current.version ? current.content : fsvc.getVersionContent(projectId, filePath, target).content;
+  if (hasExternalRef(baseContent) || hasExternalRef(targetContent)) {
+    return { ...empty, baseVersion: base, unsupported: 'multi_file' };
+  }
+  if (!available) return { ...empty, baseVersion: base };
   const changes = await oasdiff.diffChanges(kind, baseContent, targetContent);
   return {
-    available,
+    ...empty,
     baseVersion: base,
-    targetVersion: target,
     errorCount: changes.filter((c) => c.level === 'error').length,
     warnCount: changes.filter((c) => c.level === 'warning').length,
     changes,
   };
 }
 
-/** Breaking-change report for the project's root spec (base → target, both optional). */
+/** Breaking changes between two versions of `filePath` (default: the root spec). */
 export function breakingProject(
   projectId: string,
   baseVersion?: number,
   targetVersion?: number,
+  filePath?: string,
 ): Promise<ChangeReport> {
-  return changesForFile(projectId, rootFileName(projectId), 'breaking', baseVersion, targetVersion);
+  return changesForFile(projectId, filePath ?? rootFileName(projectId), 'breaking', baseVersion, targetVersion);
 }
 
-/** Every semantic change to the project's root spec between two versions, info level included. */
+/** Every semantic change between two versions of `filePath` (default: the root spec), info level included. */
 export function changelogProject(
   projectId: string,
   baseVersion?: number,
   targetVersion?: number,
+  filePath?: string,
 ): Promise<ChangeReport> {
-  return changesForFile(projectId, rootFileName(projectId), 'changelog', baseVersion, targetVersion);
+  return changesForFile(projectId, filePath ?? rootFileName(projectId), 'changelog', baseVersion, targetVersion);
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */

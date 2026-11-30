@@ -211,6 +211,54 @@ paths:
   }
 });
 
+// oasdiff is handed one file, so a sibling `$ref` either fails to resolve or diffs a fragment.
+// That failure used to come back as an empty report, which reads as "no changes".
+test('changelog: a root spec that $refs another file is reported unsupported, not empty', async () => {
+  const p = projectSvc.createProject('Multi-file changelog');
+  const v1 = `openapi: 3.1.0
+info: { title: M, version: 1.0.0 }
+paths:
+  /users:
+    get:
+      responses:
+        '200':
+          description: ok
+          content: { application/json: { schema: { $ref: './schemas/User.yaml' } } }
+`;
+  const v2 = v1.replace('/users:', '/people:');
+  fileSvc.writeFile(p.id, 'schemas/User.yaml', 'type: object\n', 0);
+  const w1 = fileSvc.writeFile(p.id, 'openapi.yaml', v1, 0);
+  fileSvc.writeFile(p.id, 'openapi.yaml', v2, w1.version);
+
+  for (const report of [await specSvc.changelogProject(p.id), await specSvc.breakingProject(p.id)]) {
+    assert.equal(report.unsupported, 'multi_file');
+    assert.equal(report.baseVersion, 1);
+    assert.deepEqual(report.changes, []);
+  }
+});
+
+test('changelog: a non-root file is reported unsupported, counted on its own versions', async () => {
+  const p = projectSvc.createProject('Fragment changelog');
+  fileSvc.writeFile(p.id, 'openapi.yaml', VALID_SPEC, 0);
+  const w1 = fileSvc.writeFile(p.id, 'schemas/A.yaml', 'type: object\n', 0);
+  fileSvc.writeFile(p.id, 'schemas/A.yaml', 'type: string\n', w1.version);
+
+  const report = await specSvc.changelogProject(p.id, undefined, undefined, 'schemas/A.yaml');
+  assert.equal(report.unsupported, 'multi_file');
+  assert.equal(report.baseVersion, 1);
+  assert.equal(report.targetVersion, 2);
+});
+
+test('oasdiff: a spec it cannot load is an error, not an empty diff', async (t) => {
+  const { isAvailable, diffChanges } = await import('../src/engines/oasdiff.js');
+  if (!(await isAvailable())) return t.skip('oasdiff not installed');
+  const broken = VALID_SPEC.replace(
+    'description: ok',
+    "description: ok\n          content: { application/json: { schema: { $ref: './missing.yaml' } } }",
+  );
+  await assert.rejects(diffChanges('changelog', broken, broken));
+});
+
 test('breaking: no prior version → empty report, baseVersion null', async () => {
   const p = projectSvc.createProject('Breaking v1');
   fileSvc.writeFile(p.id, 'openapi.yaml', VALID_SPEC, 0);

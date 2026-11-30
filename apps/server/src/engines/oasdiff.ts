@@ -94,8 +94,9 @@ export async function diffChanges(kind: DiffKind, baseSpec: string, revisionSpec
     fs.writeFileSync(revFile, revisionSpec, 'utf8');
     const { stdout } = await pexec([kind, baseFile, revFile, '-f', 'json']).catch(
       (e: NodeJS.ErrnoException & { stdout?: string }) => {
-        // Defensive: some versions exit non-zero when changes are found; stdout still holds JSON.
-        if (typeof e.stdout === 'string') return { stdout: e.stdout };
+        // Some versions exit non-zero when changes are found; stdout then still holds the JSON.
+        // An empty stdout is a failure (e.g. an unresolvable $ref), not "no changes".
+        if (typeof e.stdout === 'string' && e.stdout.trim()) return { stdout: e.stdout };
         throw e;
       },
     );

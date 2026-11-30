@@ -49,6 +49,8 @@ export const zh: Record<keyof TranslationKeys, string> = {
   version: 'v{{version}}',
   breakingNone: '无破坏性变更。',
   oasdiffMissing: '未安装 oasdiff 引擎 —— 破坏性变更检测不可用。',
+  diffMultiFile: '变更分析仅支持单文件 spec，以下为文本对比。',
+  diffSemanticFailed: '变更分析失败，以下为文本对比。',
   errors: '{{count}} 个错误',
   warnings: '{{count}} 个警告',
   conflict: '冲突：该设计已变更（现为 v{{version}}）。请重新加载获取最新。',
