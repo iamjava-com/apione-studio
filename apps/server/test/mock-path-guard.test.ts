@@ -87,3 +87,9 @@ test('the mock API still reaches its own storage', async () => {
   assert.equal(r.statusCode, 200);
   assert.match(r.json().content, /export default/);
 });
+
+test('mock source versions cannot be diffed through the changelog route', async () => {
+  const r = await app.inject({ url: `/api/projects/${projectId}/changelog?path=${codePath}`, headers });
+  assert.equal(r.statusCode, 400);
+  assert.equal(r.json().error, 'mock_path_reserved');
+});

@@ -201,6 +201,7 @@ export const breakingReport = {
   properties: {
     /** False when the oasdiff engine isn't installed — the report is then empty, not wrong. */
     available: { type: 'boolean' },
+    unsupported: { type: ['string', 'null'], enum: ['multi_file', null] },
     baseVersion: { type: ['integer', 'null'] },
     targetVersion: integer,
     errorCount: integer,

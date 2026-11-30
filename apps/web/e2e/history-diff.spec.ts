@@ -39,3 +39,55 @@ test('history diffs two differently written versions off the main thread', async
   await expect(page.getByText('/r0:').first()).toBeVisible();
   await expect(page.getByText('successful operation').first()).toBeVisible();
 });
+
+// oasdiff sees one file at a time, so a root that $refs another file gets no semantic diff — and
+// History says so instead of showing "no breaking changes".
+test('history on a multi-file spec says change analysis is unavailable and shows the text diff', async ({ page }) => {
+  await authenticate(page);
+  await createProject(page, `Multi-file ${Date.now()}`);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
+  const projectId = new URL(page.url()).pathname.split('/')[2];
+
+  const tok = await page.evaluate(() => localStorage.getItem('apione-token'));
+  const headers = { Authorization: `Bearer ${tok}` };
+  const schema = await page.request.put(`/api/projects/${projectId}/files/${encodeURIComponent('schemas/User.yaml')}`, {
+    headers,
+    data: { content: 'type: object\n', baseVersion: 0 },
+  });
+  expect(schema.ok(), await schema.text()).toBeTruthy();
+  const root = (path: string) =>
+    `openapi: 3.1.0\ninfo:\n  title: Multi\n  version: 1.0.0\npaths:\n  ${path}:\n    get:\n      responses:\n        '200':\n          description: ok\n          content:\n            application/json:\n              schema:\n                $ref: ./schemas/User.yaml\n`;
+  for (const [v, content] of [
+    [1, root('/users')],
+    [2, root('/people')],
+  ] as const) {
+    const res = await page.request.put(`/api/projects/${projectId}/files/openapi.yaml`, {
+      headers,
+      data: { content, baseVersion: v },
+    });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+  await page.reload();
+  await expect(page.getByLabel('Title')).toHaveValue('Multi');
+
+  await page.getByLabel('tool-history').click();
+  await expect(page.getByText(msg('diffMultiFile'))).toBeVisible();
+  await expect(page.getByText(msg('breakingNone'))).toBeHidden();
+  await expect(page.getByText('/people:').first()).toBeVisible();
+});
+
+test('a failed change analysis says so and still shows the text diff', async ({ page }) => {
+  await authenticate(page);
+  await createProject(page, `Diff fails ${Date.now()}`);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
+  await page.getByLabel('Title').fill('Second Draft');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(msg('saved', { version: 2 }))).toBeVisible();
+
+  await page.route('**/changelog?*', (route) => route.fulfill({ status: 500, body: '{"error":"internal"}' }));
+  await page.getByLabel('tool-history').click();
+  await expect(page.getByText(msg('diffSemanticFailed'))).toBeVisible();
+  await expect(page.getByText('Second Draft').first()).toBeVisible();
+});
