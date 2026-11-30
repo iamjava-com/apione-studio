@@ -11,9 +11,9 @@ import { useConfirm } from './ConfirmProvider';
 import { DiffPane } from './DiffPane';
 import { HistoryChanges } from './HistoryChanges';
 
-/** A version's author → a friendly label: who (@username) + how (imported / restored / external). */
+/** A version's author → a friendly label: who (username) + how (imported / restored / external). */
 function authorLabel(v: VersionMeta, t: (k: string, o?: Record<string, unknown>) => string): string {
-  const who = v.authorRef ? `@${v.authorRef}` : '';
+  const who = v.authorRef ?? '';
   const tag = (s: string) => (who ? `${who} · ${s}` : s);
   switch (v.authorType) {
     case 'import':

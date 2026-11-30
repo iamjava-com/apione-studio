@@ -6,7 +6,7 @@ import { authenticate } from './helpers';
 test('the account and language menus open without a mouse', async ({ page }) => {
   await authenticate(page);
 
-  const account = page.getByRole('button', { name: /@/ }).first();
+  const account = page.getByLabel('account-menu');
   await account.focus();
   await expect(page.getByRole('button', { name: 'Log out', exact: true })).toBeVisible();
 

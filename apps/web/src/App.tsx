@@ -199,8 +199,11 @@ export function App() {
           {/* Opens on hover or on focus. focus-within is what makes it reachable by keyboard and by
               tap at all: until then the items are hidden, and hidden means out of the tab order. */}
           <div className="group relative">
-            <button className="flex items-center gap-1 text-[13px] text-muted hover:text-text">
-              @{user.username}
+            <button
+              aria-label="account-menu"
+              className="flex items-center gap-1 text-[13px] text-muted hover:text-text"
+            >
+              {user.username}
               {user.role === 'admin' && <span className="text-brand">{t('roleAdmin')}</span>}
             </button>
             <div className="invisible absolute right-0 top-full z-30 min-w-28 -translate-y-1 rounded-md border border-border bg-surface p-1 opacity-0 shadow-lg transition-[opacity,translate,visibility] duration-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">

@@ -4,7 +4,7 @@ import { authenticate } from './helpers';
 // API tokens from the account menu: mint one, capture the plaintext (shown once), revoke it.
 test('api tokens: create, see the secret once, revoke', async ({ page }) => {
   await authenticate(page);
-  await page.getByText('@admin').hover(); // reveal the account menu
+  await page.getByLabel('account-menu').hover(); // reveal the account menu
   await page.getByRole('button', { name: 'API Token' }).click();
   await expect(page.getByLabel('token-name')).toBeVisible();
 
@@ -37,7 +37,7 @@ test('api tokens: create, see the secret once, revoke', async ({ page }) => {
 // for. Its URL is this instance's, so a self-hosted deployment can't hand out someone else's.
 test('install skill: the copyable line sits with the tokens and targets this origin', async ({ page }) => {
   await authenticate(page);
-  await page.getByText('@admin').hover();
+  await page.getByLabel('account-menu').hover();
   await page.getByRole('button', { name: 'API Token' }).click();
   await expect(page.getByLabel('skill-instruction')).toContainText(`${new URL(page.url()).origin}/docs/setup.md`);
   await expect(page.getByLabel('copy-instruction')).toBeVisible();
@@ -49,7 +49,7 @@ test('install skill: the copyable line sits with the tokens and targets this ori
  *  tell us it didn't. */
 test('api reference: linked from the token dialog, and it renders under the app CSP', async ({ page, context }) => {
   await authenticate(page);
-  await page.getByText('@admin').hover();
+  await page.getByLabel('account-menu').hover();
   await page.getByRole('button', { name: 'API Token' }).click();
 
   const link = page.getByRole('link', { name: 'API reference' });
