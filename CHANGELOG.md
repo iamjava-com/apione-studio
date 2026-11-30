@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/iamjava-com/apione-studio/compare/v1.2.0...v1.2.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **deps:** fast-jwt, fastify, fast-uri and js-yaml advisories ([#32](https://github.com/iamjava-com/apione-studio/issues/32)) ([f0a30cf](https://github.com/iamjava-com/apione-studio/commit/f0a30cf027918a54b1bd196807ea8aaecaaa3dec))
+
 ## [1.2.0](https://github.com/iamjava-com/apione-studio/compare/v1.1.0...v1.2.0) (2026-09-07)
 
 
