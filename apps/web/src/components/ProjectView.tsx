@@ -17,7 +17,7 @@ import { PaneLoading } from './ui/pane-loading';
 import { lazyView } from '../lib/lazy-view';
 import { DesignCanvas } from './workspace/DesignCanvas';
 import { ModeBar } from './workspace/ModeBar';
-import { useInspectPanel } from './workspace/inspect';
+import { useCanvasState } from './workspace/canvas-state';
 
 // Both pull a heavy engine — Scalar its own renderer, MockView the Monaco editor — and neither is
 // on the path to the project someone just opened.
@@ -44,7 +44,7 @@ export function ProjectView({
   const [activePath, setActivePath] = useState('openapi.yaml');
   // Bumped on every server-side write; Scalar takes the spec at mount only, so remount it.
   const [specRev, setSpecRev] = useState(0);
-  const inspect = useInspectPanel();
+  const canvas = useCanvasState();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const fileAct = useBusy(); // the file list's own actions; `busy` names the path being deleted
 
@@ -180,7 +180,7 @@ export function ProjectView({
                 onSelectFile={(path) => void switchFile(path)}
                 onDeleteFile={(path) => void removeFile(path)}
                 deletingPath={fileAct.busy}
-                inspect={inspect}
+                state={canvas}
                 onRestored={() => {
                   file.load();
                   onSaved(); // a restore rewrites the document, mocks included

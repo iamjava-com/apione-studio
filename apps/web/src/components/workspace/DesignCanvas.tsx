@@ -10,16 +10,12 @@ import { History } from '../History';
 import { OutlinePanel } from '../OutlinePanel';
 import { SpecEditor } from '../SpecEditor';
 import { ResizeHandle } from '../ui/resize-handle';
-import type { InspectPanel, Tool } from './inspect';
-
-type Doc = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-
-const TOOL_PANEL_MIN = 16;
-const EDITOR_MIN = 30;
+import type { WorkspaceDoc } from '../../hooks/useWorkspaceDoc';
+import { CANVAS, type CanvasState, type Tool } from './canvas-state';
 
 /**
  * Outline · editor · inspect panel, with the activity bar that opens the panel. The file, the
- * selection and the inspect-panel state are the workspace's; this only lays them out.
+ * selection and `state` are the workspace's; this only lays them out.
  */
 export function DesignCanvas({
   project,
@@ -34,13 +30,13 @@ export function DesignCanvas({
   onSelectFile,
   onDeleteFile,
   deletingPath,
-  inspect,
+  state,
   onRestored,
 }: {
   project: Project;
   file: SpecFile;
   /** What the outline shows: `file.doc`, or a parse of the YAML while the editor is in text mode. */
-  doc: Doc | null;
+  doc: WorkspaceDoc | null;
   lint: LintResult | null;
   graph: GraphResult | null;
   files: FileMeta[];
@@ -50,28 +46,25 @@ export function DesignCanvas({
   onSelectFile: (path: string) => void;
   onDeleteFile: (path: string) => void;
   deletingPath: string | null;
-  inspect: InspectPanel;
+  state: CanvasState;
   /** A restore from History rewrote the file. */
   onRestored: () => void;
 }) {
   const { t } = useTranslation();
-  const { tool, setTool, historyFocus, setHistoryFocus, outlineShareRef, toolShareRef } = inspect;
+  const { tool, setTool, historyFocus, openHistoryAt, widthsRef } = state;
   const tools: { id: Tool; icon: typeof Clock; label: string }[] = [
     { id: 'history', icon: Clock, label: t('history') },
   ];
   const toolLabel = tools.find((x) => x.id === tool)?.label ?? '';
 
   // Conflict banner → open History showing "your version → the server's latest".
-  const viewConflictDiff = () => {
-    setHistoryFocus({ base: file.version, target: file.conflict ?? file.version });
-    setTool('history');
-  };
+  const viewConflictDiff = () => openHistoryAt({ base: file.version, target: file.conflict ?? file.version });
 
   // The inspect panel is sized to zero rather than unmounted: remounting the group re-parses the
   // spec for the outline and the form, which freezes the tab on a large document. Not `collapsible`
   // either — a collapse mid-drag closes the tool while the pointer is down, and dragging back
-  // reopens an empty panel. The whole layout is set from the outline share the user last dragged
-  // to: switching the tool's minSize makes the library re-validate the layout, and it does that by
+  // reopens an empty panel. The whole layout is set from the widths the user last dragged to:
+  // switching the tool's minSize makes the library re-validate the layout, and it does that by
   // collapsing the outline, so the current layout cannot be trusted at that moment.
   const group = useRef<GroupImperativeHandle>(null);
   useEffect(() => {
@@ -79,16 +72,16 @@ export function DesignCanvas({
     const frame = requestAnimationFrame(() => {
       const g = group.current;
       if (!g) return;
-      let outline = outlineShareRef.current;
-      let want = tool ? toolShareRef.current : 0;
-      if (tool && 100 - outline - want < EDITOR_MIN) {
-        want = Math.max(TOOL_PANEL_MIN, 100 - outline - EDITOR_MIN);
-        outline = Math.min(outline, 100 - EDITOR_MIN - want);
+      let { outline } = widthsRef.current;
+      let want = tool ? widthsRef.current.tool : 0;
+      if (tool && 100 - outline - want < CANVAS.editorMin) {
+        want = Math.max(CANVAS.toolMin, 100 - outline - CANVAS.editorMin);
+        outline = Math.min(outline, 100 - CANVAS.editorMin - want);
       }
       g.setLayout({ outline, editor: 100 - outline - want, tool: want });
     });
     return () => cancelAnimationFrame(frame);
-  }, [tool, outlineShareRef, toolShareRef]);
+  }, [tool, widthsRef]);
 
   return (
     <div className="flex h-full">
@@ -97,13 +90,19 @@ export function DesignCanvas({
           groupRef={group}
           onLayoutChanged={(layout, meta) => {
             if (!meta.isUserInteraction) return;
-            outlineShareRef.current = layout.outline;
-            if (tool) toolShareRef.current = layout.tool;
+            widthsRef.current = { outline: layout.outline, tool: tool ? layout.tool : widthsRef.current.tool };
           }}
           orientation="horizontal"
           className="h-full"
         >
-          <Panel id="outline" defaultSize="20%" minSize="12%" collapsible collapsedSize="0%" className="bg-surface">
+          <Panel
+            id="outline"
+            defaultSize={`${CANVAS.outlineDefault}%`}
+            minSize={`${CANVAS.outlineMin}%`}
+            collapsible
+            collapsedSize="0%"
+            className="bg-surface"
+          >
             <OutlinePanel
               doc={doc}
               selection={selection}
@@ -119,7 +118,7 @@ export function DesignCanvas({
           </Panel>
           <ResizeHandle />
 
-          <Panel id="editor" defaultSize="80%" minSize="30%">
+          <Panel id="editor" defaultSize={`${100 - CANVAS.outlineDefault}%`} minSize={`${CANVAS.editorMin}%`}>
             <div className="flex h-full flex-col bg-bg">
               <SpecEditor
                 project={project}
@@ -133,7 +132,7 @@ export function DesignCanvas({
           </Panel>
 
           <ResizeHandle hidden={!tool} />
-          <Panel id="tool" defaultSize="0%" minSize={tool ? '16%' : '0%'} className="bg-surface">
+          <Panel id="tool" defaultSize="0%" minSize={tool ? `${CANVAS.toolMin}%` : '0%'} className="bg-surface">
             {tool && (
               <div className="flex h-full flex-col">
                 <div className="flex h-9 items-center border-b border-border px-3 text-[13px] text-muted">

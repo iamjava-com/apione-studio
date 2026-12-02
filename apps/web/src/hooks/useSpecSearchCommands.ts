@@ -4,20 +4,23 @@ import type { Command } from '../components/CommandPalette';
 import { HTTP_METHODS } from '../components/form/constants';
 import { useRegisterCommands } from '../lib/command-registry';
 import type { Selection } from '../lib/router';
-
-type Doc = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+import type { WorkspaceDoc } from './useWorkspaceDoc';
 
 /**
  * Feeds the ⌘K palette one search entry per endpoint and schema of `doc`. Nothing is registered
  * while `enabled` is false or there is no doc yet. `goto` owns where picking one lands; it must be
  * stable, or every render rebuilds and re-registers the whole list.
  */
-export function useSpecSearchCommands(doc: Doc | null, enabled: boolean, goto: (sel: Selection) => void): void {
+export function useSpecSearchCommands(
+  doc: WorkspaceDoc | null,
+  enabled: boolean,
+  goto: (sel: Selection) => void,
+): void {
   const { t } = useTranslation();
   const commands = useMemo<Command[]>(() => {
     if (!doc || !enabled) return [];
     const cmds: Command[] = [];
-    for (const [p, item] of Object.entries<Doc>(doc.paths ?? {})) {
+    for (const [p, item] of Object.entries<WorkspaceDoc>(doc.paths ?? {})) {
       for (const m of HTTP_METHODS) {
         const op = item?.[m];
         if (!op) continue;
