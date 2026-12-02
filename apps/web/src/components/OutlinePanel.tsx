@@ -1,22 +1,33 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
-import { Plus, FileText, Search, ChevronsDownUp, ChevronsUpDown, X } from 'lucide-react';
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { Plus, FileText, Search, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import type { FileMeta, GraphResult } from '../api';
 import { cn, toggleInSet } from '../lib/utils';
-import { insertAfterKey } from './form/reorder';
 import { OP_ID_KEY } from './form/constants';
-import { useOpsDnd, type Op } from '../hooks/useOpsDnd';
-import { useConfirm } from './ConfirmProvider';
+import { SortableList } from './form/Sortable';
+import { useOpsDnd } from '../hooks/useOpsDnd';
 import type { Selection } from '../lib/router';
-import { MethodBadge } from './ui/method-badge';
 import { Input } from './ui/input';
 import { matchesEndpointFilter } from '../lib/endpoint-outline';
-import { NavGroup, NavItem } from './outline/nav';
-import { OpGroup, OpRows, type RowHandlers } from './outline/OperationRows';
-import { SchemaSection } from './outline/SchemaSection';
-import { cloneNode } from '../lib/clone';
-import { IconButton } from './ui/icon-button';
+import {
+  estimateRowHeight,
+  opKey,
+  outlineRows,
+  rowIndexOf,
+  rowKey,
+  runKeysByGroup,
+  type Op,
+  type OutlineRow,
+} from '../lib/outline-rows';
+import { NavHeader } from './outline/nav';
+import { DragPreview, GroupHeader, SortableRun, type RowHandlers } from './outline/OperationRows';
+import { FileList } from './outline/FileList';
+import { SchemaRow } from './outline/SchemaRow';
+import { useOpActions } from './outline/useOpActions';
+import { useSchemaActions } from './outline/useSchemaActions';
+import { VirtualOutline, VirtualRow, type PlacedRow, type VirtualOutlineHandle } from './outline/VirtualOutline';
 import { SkeletonRows } from './ui/skeleton';
 
 type Doc = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -56,10 +67,10 @@ export function OutlinePanel({
   deletingPath?: string | null;
 }) {
   const { t } = useTranslation();
-  const confirm = useConfirm();
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState('');
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [draggingSchema, setDraggingSchema] = useState<string | null>(null);
+  const outlineRef = useRef<VirtualOutlineHandle>(null);
 
   // ── live outline (from the edited doc, so reorders show immediately) ──
   const liveOps: Op[] = useMemo(
@@ -109,16 +120,6 @@ export function OutlinePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selKey]);
 
-  // Keep the selection visible: when it changes (a freshly created op/schema, a jump from the
-  // YAML view, or the group above just expanded), scroll its row into the outline viewport.
-  // `nearest` is a no-op if it's already shown.
-  useEffect(() => {
-    if (!selKey) return;
-    scrollRef.current?.querySelector(`[aria-label="${selKey.replace(/"/g, '\\"')}"]`)?.scrollIntoView({
-      block: 'nearest',
-    });
-  }, [selKey, liveOps.length, liveSchemas.length, collapsedGroups]);
-
   // Group by tag to mirror the docs (Scalar). A single untagged group is just a flat list.
   const tagOrder: string[] = Array.isArray(doc?.tags)
     ? doc.tags.map((tg: Doc) => tg?.name).filter((n: unknown): n is string => typeof n === 'string')
@@ -131,52 +132,182 @@ export function OutlinePanel({
   const allCollapsed = groupTags.length > 0 && groupTags.every((tg) => collapsedGroups.has(tg));
   const toggleAllGroups = () => setCollapsedGroups(allCollapsed ? new Set() : new Set(groupTags));
 
-  const duplicateOp = (p: string, m: string) => {
-    let np = `${p}-copy`;
-    // Insert the copy right after the original path (not at the end of the group). The unique-name
-    // check runs inside the mutator: the shared `doc` trails the editor by the debounce, and a
-    // name checked against it could collide with a path typed in the last 200ms.
-    updateDoc((d) => {
-      let i = 2;
-      while (d.paths?.[np]) np = `${p}-copy-${i++}`;
-      const copy = cloneNode(d.paths[p][m]);
-      // A copy is a new operation. Carrying the original's id would point both at one set of
-      // mocks and one stage until the next save broke the tie for them.
-      delete copy[OP_ID_KEY];
-      d.paths = insertAfterKey(d.paths, p, np, { [m]: copy });
-    });
-    onSelect({ kind: 'op', method: m, path: np });
-  };
-  const removeOp = async (p: string, m: string) => {
-    const summary = liveOps.find((o) => o.p === p && o.m === m)?.summary;
-    const msg = summary
-      ? t('confirmDeleteOpNamed', { name: summary, m: m.toUpperCase(), p })
-      : t('confirmDeleteOp', { m: m.toUpperCase(), p });
-    if (!(await confirm({ message: msg, confirmLabel: t('delete'), danger: true }))) return;
-    updateDoc((d) => {
-      delete d.paths[p][m];
-      if (Object.keys(d.paths[p]).length === 0) delete d.paths[p];
-    });
-    if (selection.kind === 'op' && selection.path === p && selection.method === m) onSelect({ kind: 'info' });
-  };
-  // Like adding a schema: create a placeholder GET operation and open it — method, path and
-  // tag are all editable in the detail on the right (no dialog).
-  const addEndpoint = () => {
-    let path = '/new-endpoint';
-    // Unique-name check inside the mutator, against the fresh doc — see duplicateOp.
-    updateDoc((d) => {
-      let i = 2;
-      d.paths ??= {};
-      while (d.paths[path]) path = `/new-endpoint-${i++}`;
-      d.paths[path] = { get: { responses: { '200': { description: 'OK' } } } };
-    });
-    onSelect({ kind: 'op', method: 'get', path });
-  };
+  const opActions = useOpActions({ liveOps, selection, onSelect, updateDoc });
+  const schemaActions = useSchemaActions({ doc, graph, selection, onSelect, updateDoc });
+
+  const rows = outlineRows({
+    showFiles: files.length > 1,
+    loading: doc === null,
+    grouped: dnd.grouped,
+    groups: dnd.renderGroups,
+    opByKey: dnd.opById,
+    // Groups force-open during a drag and while filtering, or a row lands behind a collapse.
+    isCollapsed: (tag) => !dnd.draggingId && !q && collapsedGroups.has(tag),
+    filtering: !!q,
+    schemas: shownSchemas,
+  });
+  const runKeys = runKeysByGroup(rows);
+  // The dragged row stays mounted while it is scrolled away.
+  const pinned = [
+    dnd.draggingId ? rows.findIndex((r) => r.kind === 'run' && r.ops.some((o) => opKey(o) === dnd.draggingId)) : -1,
+    draggingSchema ? rows.findIndex((r) => r.kind === 'schema' && r.name === draggingSchema) : -1,
+  ].filter((i) => i >= 0);
+
+  // Keep the selection visible: when it changes (a freshly created op/schema, a jump from the
+  // YAML view, or the group above just expanded), scroll its row into the outline viewport.
+  // Nothing moves if it's already shown.
+  const selIndex = rowIndexOf(rows, selection);
+  useEffect(() => {
+    if (selKey && selIndex >= 0) outlineRef.current?.reveal(selIndex);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reveal on these changes only, not on every index shift
+  }, [selKey, liveOps.length, liveSchemas.length, collapsedGroups]);
 
   const rowHandlers: RowHandlers = {
     onSelectOp: (op) => onSelect({ kind: 'op', method: op.m, path: op.p }),
-    onDuplicateOp: (op) => duplicateOp(op.p, op.m),
-    onDeleteOp: (op) => void removeOp(op.p, op.m),
+    onDuplicateOp: (op) => opActions.duplicate(op.p, op.m),
+    onDeleteOp: (op) => void opActions.remove(op.p, op.m),
+  };
+
+  const rowContent = (row: OutlineRow): ReactNode => {
+    switch (row.kind) {
+      case 'files':
+        return (
+          <FileList
+            files={files}
+            activePath={activePath}
+            onSelectFile={onSelectFile}
+            onDeleteFile={onDeleteFile}
+            deletingPath={deletingPath}
+          />
+        );
+      case 'info':
+        // Always the top item, the default selection.
+        return (
+          <div className="px-1 py-1">
+            <button
+              onClick={() => onSelect({ kind: 'info' })}
+              className={cn(
+                'flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[13px] hover:bg-raised',
+                selection.kind === 'info' ? 'bg-raised text-text' : 'text-muted',
+              )}
+            >
+              <FileText size={13} className="text-faint" />
+              {t('infoSection')}
+            </button>
+          </div>
+        );
+      case 'loading':
+        // No document yet means the read is still out; empty groups would say the spec is empty.
+        return <SkeletonRows rows={6} height="h-6" className="px-2 py-1" />;
+      case 'opsHeader':
+        return (
+          <div className="pt-1">
+            <NavHeader
+              label={t('operations')}
+              action={
+                <div className="flex items-center gap-1">
+                  {dnd.grouped && (
+                    <button
+                      aria-label={allCollapsed ? 'expand-all-groups' : 'collapse-all-groups'}
+                      title={allCollapsed ? t('expandAll') : t('collapseAll')}
+                      className="text-faint hover:text-text"
+                      onClick={toggleAllGroups}
+                    >
+                      {allCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}
+                    </button>
+                  )}
+                  <button aria-label="add-endpoint" className="text-faint hover:text-text" onClick={opActions.add}>
+                    <Plus size={14} />
+                  </button>
+                </div>
+              }
+            />
+          </div>
+        );
+      case 'schemasHeader':
+        return (
+          <div className="pt-2">
+            <NavHeader
+              label={t('schemas')}
+              action={
+                <button aria-label="add-schema" className="text-faint hover:text-text" onClick={schemaActions.add}>
+                  <Plus size={14} />
+                </button>
+              }
+            />
+          </div>
+        );
+      case 'empty':
+        return <p className="px-3 text-[13px] text-faint">{q ? t('cmdkEmpty') : '—'}</p>;
+      case 'group':
+        return (
+          <GroupHeader
+            tag={row.tag}
+            count={row.count}
+            collapsed={row.collapsed}
+            onToggle={() => toggleGroup(row.tag)}
+            untaggedLabel={t('untagged')}
+          />
+        );
+      case 'run':
+        return <SortableRun ops={row.ops} selection={selection} on={rowHandlers} />;
+      case 'schema':
+        return (
+          <SchemaRow
+            name={row.name}
+            active={selection.kind === 'schema' && selection.name === row.name}
+            orphan={schemaActions.isOrphan(row.name)}
+            onOpen={() => onSelect({ kind: 'schema', name: row.name })}
+            onDuplicate={() => schemaActions.duplicate(row.name)}
+            onDelete={() => void schemaActions.remove(row.name)}
+          />
+        );
+    }
+  };
+  const renderRow = (at: PlacedRow<OutlineRow>) => (
+    <VirtualRow key={at.key} at={at} lift={at.row.kind === 'schema' && at.row.name === draggingSchema}>
+      {rowContent(at.row)}
+    </VirtualRow>
+  );
+
+  // dnd-kit's providers render no DOM, so each run of rows is wrapped in the contexts it sorts in
+  // while every row stays a direct child of the window. One DndContext spans every group
+  // (multi-container sortable), so dragging across a boundary re-tags.
+  const renderWindow = (placed: PlacedRow<OutlineRow>[]) => {
+    const runsByGroup = new Map<string, PlacedRow<OutlineRow>[]>();
+    for (const at of placed) {
+      if (at.row.kind !== 'run') continue;
+      const group = runsByGroup.get(at.row.group);
+      if (group) group.push(at);
+      else runsByGroup.set(at.row.group, [at]);
+    }
+    return (
+      <>
+        {placed
+          .filter((at) => at.row.kind !== 'run' && at.row.kind !== 'group' && at.row.kind !== 'schema')
+          .map(renderRow)}
+        <DndContext sensors={dnd.sensors} collisionDetection={dnd.collisionDetection} {...dnd.dragHandlers}>
+          {placed.filter((at) => at.row.kind === 'group').map(renderRow)}
+          {[...runsByGroup].map(([tag, ats]) => (
+            <SortableContext key={tag} items={runKeys.get(tag) ?? []} strategy={verticalListSortingStrategy}>
+              {ats.map(renderRow)}
+            </SortableContext>
+          ))}
+          <DragOverlay dropAnimation={null}>
+            {dnd.draggingOp ? (
+              <DragPreview
+                op={dnd.draggingOp}
+                travellingPath={dnd.travellingPath}
+                travellingCount={dnd.travellingCount}
+              />
+            ) : null}
+          </DragOverlay>
+        </DndContext>
+        <SortableList ids={shownSchemas} onReorder={schemaActions.reorder} onActiveChange={setDraggingSchema}>
+          {placed.filter((at) => at.row.kind === 'schema').map(renderRow)}
+        </SortableList>
+      </>
+    );
   };
 
   return (
@@ -194,137 +325,9 @@ export function OutlinePanel({
           />
         </div>
       </div>
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
-        {/* Files list only matters for multi-file specs; a single openapi.yaml is noise. */}
-        {files.length > 1 && (
-          <NavGroup label={t('files')}>
-            {files.map((f) => (
-              <NavItem key={f.path} active={f.path === activePath}>
-                <span
-                  className="flex-1 cursor-pointer truncate font-mono text-[13px]"
-                  onClick={() => onSelectFile(f.path)}
-                >
-                  {f.path}
-                </span>
-                <span className="font-mono text-[11px] text-faint">v{f.currentVersion}</span>
-                <IconButton
-                  aria-label={t('delete')}
-                  tone="danger"
-                  size="sm"
-                  disabled={deletingPath !== null}
-                  busy={deletingPath === f.path}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDeleteFile(f.path);
-                  }}
-                >
-                  <X size={13} />
-                </IconButton>
-              </NavItem>
-            ))}
-          </NavGroup>
-        )}
-
-        {/* Info — always the top item, default selection */}
-        <div className="px-1 py-1">
-          <button
-            onClick={() => onSelect({ kind: 'info' })}
-            className={cn(
-              'flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[13px] hover:bg-raised',
-              selection.kind === 'info' ? 'bg-raised text-text' : 'text-muted',
-            )}
-          >
-            <FileText size={13} className="text-faint" />
-            {t('infoSection')}
-          </button>
-        </div>
-
-        {/* No document yet means the read is still out; empty groups would say the spec is empty. */}
-        {doc === null ? (
-          <SkeletonRows rows={6} height="h-6" className="px-2 py-1" />
-        ) : (
-          <>
-            <NavGroup
-              label={t('operations')}
-              action={
-                <div className="flex items-center gap-1">
-                  {dnd.grouped && (
-                    <button
-                      aria-label={allCollapsed ? 'expand-all-groups' : 'collapse-all-groups'}
-                      title={allCollapsed ? t('expandAll') : t('collapseAll')}
-                      className="text-faint hover:text-text"
-                      onClick={toggleAllGroups}
-                    >
-                      {allCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}
-                    </button>
-                  )}
-                  <button aria-label="add-endpoint" className="text-faint hover:text-text" onClick={addEndpoint}>
-                    <Plus size={14} />
-                  </button>
-                </div>
-              }
-            >
-              {shownOps.length === 0 && <p className="px-3 text-[13px] text-faint">{q ? t('cmdkEmpty') : '—'}</p>}
-              {/* One DndContext spans every group (multi-container sortable), so dragging across a
-                boundary re-tags. Groups force-open during a drag and while filtering, or a row
-                lands behind a collapse. */}
-              <DndContext sensors={dnd.sensors} collisionDetection={dnd.collisionDetection} {...dnd.dragHandlers}>
-                {dnd.grouped ? (
-                  dnd.renderGroups
-                    .filter((g) => !q || g.ids.length > 0)
-                    .map((g) => (
-                      <OpGroup
-                        key={g.tag}
-                        group={{ tag: g.tag, ops: g.ids.map((id) => dnd.opById.get(id)).filter((o): o is Op => !!o) }}
-                        collapsed={!dnd.draggingId && !q && collapsedGroups.has(g.tag)}
-                        onToggle={() => toggleGroup(g.tag)}
-                        selection={selection}
-                        untaggedLabel={t('untagged')}
-                        on={rowHandlers}
-                      />
-                    ))
-                ) : (
-                  <OpRows ops={dnd.renderOps} selection={selection} on={rowHandlers} />
-                )}
-                {/* floating copy under the cursor; it names the path when the whole block travels */}
-                <DragOverlay dropAnimation={null}>
-                  {dnd.draggingOp ? (
-                    <div className="flex items-center gap-1.5 rounded bg-raised px-2 py-1 shadow-lg ring-1 ring-brand">
-                      {dnd.travellingPath ? (
-                        <span className="truncate font-mono text-[13px] text-text">
-                          {t('dragPathBlock', { p: dnd.travellingPath, n: dnd.travellingCount })}
-                        </span>
-                      ) : (
-                        <>
-                          <MethodBadge method={dnd.draggingOp.m} />
-                          <span
-                            className={cn(
-                              'truncate text-[13px]',
-                              dnd.draggingOp.summary ? 'text-text' : 'font-mono text-muted',
-                            )}
-                          >
-                            {dnd.draggingOp.summary || dnd.draggingOp.p}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  ) : null}
-                </DragOverlay>
-              </DndContext>
-            </NavGroup>
-
-            <SchemaSection
-              names={shownSchemas}
-              doc={doc}
-              graph={graph}
-              selection={selection}
-              onSelect={onSelect}
-              updateDoc={updateDoc}
-              emptyLabel={q ? t('cmdkEmpty') : '—'}
-            />
-          </>
-        )}
-      </div>
+      <VirtualOutline ref={outlineRef} rows={rows} rowKey={rowKey} estimateSize={estimateRowHeight} pinned={pinned}>
+        {renderWindow}
+      </VirtualOutline>
     </div>
   );
 }

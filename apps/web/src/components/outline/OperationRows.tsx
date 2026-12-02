@@ -1,10 +1,11 @@
+import { useTranslation } from 'react-i18next';
 import { useDroppable } from '@dnd-kit/core';
-import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { ChevronRight, Copy, GripVertical, Trash2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { DragHandle } from '../form/Sortable';
-import { pathRuns, type Op } from '../../hooks/useOpsDnd';
+import { opKey, type Op } from '../../lib/outline-rows';
 import type { Selection } from '../../lib/router';
 import { MethodBadge } from '../ui/method-badge';
 import { StageDot } from '../ui/stage-dot';
@@ -65,13 +66,14 @@ function RowBody({ op, on }: { op: Op; on: RowHandlers }) {
 /**
  * One path, its methods as ordinary rows. `paths` keys the whole run, so the path — not the row —
  * is the sortable: whichever handle you grab, every method under it moves and lands together.
+ * Must sit inside the SortableContext of the group it is drawn in.
  */
-function PathBlock({ ops, selection, on }: { ops: Op[]; selection: Selection; on: RowHandlers }) {
+export function SortableRun({ ops, selection, on }: { ops: Op[]; selection: Selection; on: RowHandlers }) {
   const head = ops[0]!;
   // No layout animation: the drop writes the document immediately, so an animation only leaves the
   // rows where they no longer are, and a drag started during it grabs nothing.
   const { setNodeRef, transform, transition, attributes, listeners, isDragging } = useSortable({
-    id: `${head.m} ${head.p}`,
+    id: opKey(head),
     transition: null,
   });
   const style: React.CSSProperties = {
@@ -85,7 +87,7 @@ function PathBlock({ ops, selection, on }: { ops: Op[]; selection: Selection; on
   return (
     <div ref={setNodeRef} style={style} role="group" aria-label={`path-${head.p}`} className="group/path relative">
       {ops.map((op) => (
-        <NavItem key={`${op.m} ${op.p}`} active={isActive(selection, op)}>
+        <NavItem key={opKey(op)} active={isActive(selection, op)}>
           <DragHandle {...handle} />
           <RowBody op={op} on={on} />
         </NavItem>
@@ -105,41 +107,28 @@ function PathBlock({ ops, selection, on }: { ops: Op[]; selection: Selection; on
   );
 }
 
-export function OpRows({ ops, selection, on }: { ops: Op[]; selection: Selection; on: RowHandlers }) {
-  const runs = pathRuns(ops, (o) => `${o.m} ${o.p}`);
-  return (
-    <SortableContext items={runs.map((r) => `${r[0]!.m} ${r[0]!.p}`)} strategy={verticalListSortingStrategy}>
-      {runs.map((run) => (
-        <PathBlock key={`${run[0]!.m} ${run[0]!.p}`} ops={run} selection={selection} on={on} />
-      ))}
-    </SortableContext>
-  );
-}
-
-/** A collapsible tag group. The header is also a drop target so an op can be dropped into an
- *  otherwise-empty group (a transient state while dragging the last op out of a group). */
-export function OpGroup({
-  group,
+/** A tag group's header: folds the group, and is also a drop target so an op can be dropped into
+ *  an otherwise-empty group (a transient state while dragging the last op out of a group). */
+export function GroupHeader({
+  tag,
+  count,
   collapsed,
   onToggle,
-  selection,
   untaggedLabel,
-  on,
 }: {
-  group: { tag: string; ops: Op[] };
+  tag: string;
+  count: number;
   collapsed: boolean;
   onToggle: () => void;
-  selection: Selection;
   untaggedLabel: string;
-  on: RowHandlers;
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id: `group:${group.tag}` });
+  const { setNodeRef, isOver } = useDroppable({ id: `group:${tag}` });
   return (
-    <div className="py-0.5">
+    <div className="pt-1">
       <button
         ref={setNodeRef}
         onClick={onToggle}
-        aria-label={`group-${group.tag || 'untagged'}`}
+        aria-label={`group-${tag || 'untagged'}`}
         className={cn(
           'flex w-full items-center gap-1 rounded px-3 py-0.5 text-left hover:bg-raised',
           isOver && 'bg-raised ring-1 ring-brand',
@@ -147,11 +136,40 @@ export function OpGroup({
       >
         <ChevronRight size={11} className={cn('shrink-0 text-faint transition-transform', !collapsed && 'rotate-90')} />
         <span className="truncate font-mono text-[12px] uppercase tracking-wider text-faint">
-          {group.tag || untaggedLabel}
+          {tag || untaggedLabel}
         </span>
-        <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums text-faint">{group.ops.length}</span>
+        <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums text-faint">{count}</span>
       </button>
-      {!collapsed && <OpRows ops={group.ops} selection={selection} on={on} />}
+    </div>
+  );
+}
+
+/** The floating copy under the cursor while an operation is dragged. It names the path when the
+ *  path's whole block travels with it. */
+export function DragPreview({
+  op,
+  travellingPath,
+  travellingCount,
+}: {
+  op: Op;
+  travellingPath: string | null;
+  travellingCount: number;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex items-center gap-1.5 rounded bg-raised px-2 py-1 shadow-lg ring-1 ring-brand">
+      {travellingPath ? (
+        <span className="truncate font-mono text-[13px] text-text">
+          {t('dragPathBlock', { p: travellingPath, n: travellingCount })}
+        </span>
+      ) : (
+        <>
+          <MethodBadge method={op.m} />
+          <span className={cn('truncate text-[13px]', op.summary ? 'text-text' : 'font-mono text-muted')}>
+            {op.summary || op.p}
+          </span>
+        </>
+      )}
     </div>
   );
 }

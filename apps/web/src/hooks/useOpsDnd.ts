@@ -15,17 +15,9 @@ import {
 } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { groupByTag } from '../lib/endpoint-outline';
+import { opKey, pathOf, type Op } from '../lib/outline-rows';
 
 type Doc = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-export type Op = {
-  p: string;
-  m: string;
-  tag: string;
-  summary: string;
-  deprecated?: boolean;
-  /** `x-apione-id`, absent until a save mints one — what a stage is keyed to. */
-  opId?: string;
-};
 type DragGroups = { tag: string; ids: string[] }[]; // transient tag→op-id order during a drag
 
 /** Group operations by their first tag. Declared tags always get a group here, even when empty,
@@ -33,20 +25,6 @@ type DragGroups = { tag: string; ids: string[] }[]; // transient tag→op-id ord
  *  hence the flag; the ordering itself is shared with the Mock navigator. */
 function buildOpGroups(ops: Op[], tagOrder: string[]): { tag: string; ops: Op[] }[] {
   return groupByTag(ops, tagOrder, true);
-}
-
-const pathOf = (id: string): string => id.slice(id.indexOf(' ') + 1);
-
-/** Split rows into runs of consecutive operations sharing a path. One key in `paths` holds the
- *  whole run, so the run is the unit the outline draws and dnd-kit sorts, keyed by its first id. */
-export function pathRuns<T>(items: T[], idOf: (item: T) => string): T[][] {
-  const runs: T[][] = [];
-  for (const item of items) {
-    const last = runs[runs.length - 1];
-    if (last && pathOf(idOf(last[0]!)) === pathOf(idOf(item))) last.push(item);
-    else runs.push([item]);
-  }
-  return runs;
 }
 
 /**
@@ -78,7 +56,7 @@ export function useOpsDnd(
 
   const grouped = liveOps.some((o) => o.tag !== '') || tagOrder.length > 0;
   const opGroups = buildOpGroups(shownOps, tagOrder);
-  const opById = new Map(liveOps.map((o) => [`${o.m} ${o.p}`, o]));
+  const opById = new Map(liveOps.map((o) => [opKey(o), o]));
   const draggingOp = draggingId ? opById.get(draggingId) : undefined;
 
   const containerOf = (gs: DragGroups, id: string): string | undefined =>
@@ -95,11 +73,7 @@ export function useOpsDnd(
   })();
 
   // Dragging renders the transient dragState — unfiltered, so a row never vanishes mid-drag.
-  const renderGroups: DragGroups =
-    dragState ?? opGroups.map((g) => ({ tag: g.tag, ids: g.ops.map((o) => `${o.m} ${o.p}`) }));
-  const renderOps = renderGroups.flatMap((g) =>
-    g.ids.map((id) => opById.get(id)).filter((o): o is Op => o !== undefined),
-  );
+  const renderGroups: DragGroups = dragState ?? opGroups.map((g) => ({ tag: g.tag, ids: g.ops.map(opKey) }));
 
   // Pointer-based (not closest-corner): aiming at a group's last row never snaps to the next
   // group's header. The dragged item stays a candidate — hovering its own slot must resolve to
@@ -168,7 +142,7 @@ export function useOpsDnd(
    * shows would reorder keys nobody touched. Only ops that changed group are re-tagged, which is
    * what keeps the extra tags on a multi-tag op.
    */
-  const oldTagById = new Map(liveOps.map((o) => [`${o.m} ${o.p}`, o.tag]));
+  const oldTagById = new Map(liveOps.map((o) => [opKey(o), o.tag]));
   const commitDrop = (gs: DragGroups, move: Landing | null) =>
     updateDoc((d) => {
       const keys = Object.keys(d.paths ?? {});
@@ -196,7 +170,7 @@ export function useOpsDnd(
     setDraggingId(String(e.active.id));
     const groups = buildOpGroups(liveOps, tagOrder).map((g) => ({
       tag: g.tag,
-      ids: g.ops.map((o) => `${o.m} ${o.p}`),
+      ids: g.ops.map(opKey),
     }));
     // Untagged has no declaration to keep it alive, so it only exists while something is in it.
     // Without a standing drop target there is no way to drag the last op back out of a tag.
@@ -255,8 +229,6 @@ export function useOpsDnd(
     collisionDetection,
     grouped,
     renderGroups,
-    /** Every rendered row in order, groups flattened — what the outline draws without headers. */
-    renderOps,
     opById,
     draggingId,
     draggingOp,

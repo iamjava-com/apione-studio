@@ -1,13 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { Copy, Plus, Trash2 } from 'lucide-react';
 import type { GraphResult } from '../../api';
 import { cn } from '../../lib/utils';
-import { SortableList, Sortable, DragHandle } from '../form/Sortable';
 import { moveKey, insertAfterKey, uniqueKey } from '../form/reorder';
 import { useConfirm } from '../ConfirmProvider';
 import type { Selection } from '../../lib/router';
 import { MethodBadge } from '../ui/method-badge';
-import { NavGroup, NavItem, RowActions } from './nav';
 import { cloneNode } from '../../lib/clone';
 
 type Doc = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -31,28 +28,24 @@ function referrersOf(doc: Doc | null, graph: GraphResult | null, name: string): 
 }
 
 /**
- * The outline's schemas: reorder by drag, duplicate, delete. Deleting one that is still referenced
- * leaves dangling `$ref`s, so the confirm names who would be left holding them.
+ * What the outline does to schemas: add, reorder, duplicate, delete. Deleting one that is still
+ * referenced leaves dangling `$ref`s, so the confirm names who would be left holding them.
  *
- * `names` is already filtered by the outline's search box; `doc` and `graph` are the unfiltered
- * document and its reference graph, which is what the delete warning has to reason about.
+ * `doc` and `graph` are the unfiltered document and its reference graph, which is what the delete
+ * warning has to reason about.
  */
-export function SchemaSection({
-  names,
+export function useSchemaActions({
   doc,
   graph,
   selection,
   onSelect,
   updateDoc,
-  emptyLabel,
 }: {
-  names: string[];
   doc: Doc | null;
   graph: GraphResult | null;
   selection: Selection;
   onSelect: (s: Selection) => void;
   updateDoc: (mutate: (d: Doc) => void) => void;
-  emptyLabel: string;
 }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
@@ -116,57 +109,5 @@ export function SchemaSection({
       d.components.schemas = moveKey(d.components.schemas, activeId, overId);
     });
 
-  return (
-    <NavGroup
-      label={t('schemas')}
-      action={
-        <button aria-label="add-schema" className="text-faint hover:text-text" onClick={add}>
-          <Plus size={14} />
-        </button>
-      }
-    >
-      {names.length === 0 && <p className="px-3 text-[13px] text-faint">{emptyLabel}</p>}
-      <SortableList ids={names} onReorder={reorder}>
-        {names.map((name) => (
-          <Sortable key={name} id={name}>
-            {({ setNodeRef, style, handleProps }) => (
-              <NavItem
-                active={selection.kind === 'schema' && selection.name === name}
-                dragRef={setNodeRef}
-                dragStyle={style}
-              >
-                <DragHandle {...handleProps} />
-                <span
-                  aria-label={`open-schema-${name}`}
-                  className={cn(
-                    'flex-1 cursor-pointer truncate font-mono text-[13px]',
-                    orphans.has(`schema:${name}`) ? 'text-delete' : 'text-post',
-                  )}
-                  onClick={() => onSelect({ kind: 'schema', name })}
-                >
-                  {name}
-                </span>
-                <RowActions>
-                  <button
-                    aria-label="duplicate-schema"
-                    className="text-faint hover:text-text"
-                    onClick={() => duplicate(name)}
-                  >
-                    <Copy size={14} />
-                  </button>
-                  <button
-                    aria-label="delete-schema"
-                    className="text-faint hover:text-delete"
-                    onClick={() => void remove(name)}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </RowActions>
-              </NavItem>
-            )}
-          </Sortable>
-        ))}
-      </SortableList>
-    </NavGroup>
-  );
+  return { add, duplicate, remove, reorder, isOrphan: (name: string) => orphans.has(`schema:${name}`) };
 }
