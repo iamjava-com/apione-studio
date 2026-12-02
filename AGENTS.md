@@ -40,7 +40,7 @@ An agent changes files and verifies, then stops with the change uncommitted and 
 1. Branch off `main` (`fix/…`, `feat/…`, `chore/…`). Never commit on `main` directly.
 2. Run `npm run verify` (= `check` + `e2e`) — all of it. **`npm run check` excludes e2e**; running it alone is not verification. e2e owns ports 4100/5173 and fails outright if the dev server is up: stop it (kill `concurrently` and `tsx watch`, not just the ports), run, start it back.
 3. Anything visible: build the web bundle and serve it from a second server instance on a copy of the dev data, so it can be tried by hand — dev mode inflates React render 3–5×, and e2e cannot see a flash or a jump.
-4. `gh pr create` against `main`. The PR title is the commit it becomes (`fix:` / `feat:` / `chore:`, ≤72 chars, written for the CHANGELOG reader). Only `feat:`, `fix:`, `perf:` and reverts reach the CHANGELOG and trigger a release; `chore:`, `docs:`, `refactor:`, `test:`, `build:` and `ci:` do neither. One PR = one thing. No `Co-Authored-By` trailer.
+4. `gh pr create` against `main`. The PR title is the commit it becomes (`fix:` / `feat:` / `chore:`, ≤72 chars, written for the CHANGELOG reader). Only `feat:`, `fix:`, `perf:` and reverts reach the CHANGELOG and trigger a release; `chore:`, `docs:`, `refactor:`, `test:`, `build:` and `ci:` do neither. One PR = one thing.
 5. The maintainer merges on the PR page (squash).
 
 **Every release**

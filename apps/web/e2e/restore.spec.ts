@@ -1,5 +1,15 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { authenticate, createProject, msg } from './helpers';
+
+/** Drag a panel separator sideways by `dx` pixels. */
+async function dragSeparator(page: Page, separator: Locator, dx: number) {
+  const b = (await separator.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 + dx, b.y + b.height / 2, { steps: 8 });
+  await page.mouse.up();
+}
+const width = async (panel: Locator) => (await panel.boundingBox())!.width;
 
 // Restore is append-only: the restored content lands as a NEW version on top (the ledger never
 // rewinds), and the editor reloads onto it.
@@ -102,19 +112,53 @@ test('opening history keeps the outline at the width it was dragged to', async (
   await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
 
   const outline = page.locator('[data-panel]').first();
-  const sep = page.locator('[data-separator]').first();
-  const box = (await sep.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 120, box.y + box.height / 2, { steps: 8 });
-  await page.mouse.up();
-  const dragged = (await outline.boundingBox())!.width;
-  expect(dragged).toBeGreaterThan(box.x + 100);
+  const before = await width(outline);
+  await dragSeparator(page, page.locator('[data-separator]').first(), 120);
+  const dragged = await width(outline);
+  expect(dragged).toBeGreaterThan(before + 100);
 
   await page.getByLabel('tool-history').click();
   await expect(page.getByLabel('compare-base')).toBeVisible();
-  await expect.poll(async () => (await outline.boundingBox())!.width).toBeCloseTo(dragged, 0);
+  await expect.poll(() => width(outline)).toBeCloseTo(dragged, 0);
   await page.getByLabel('close-tool').click();
   await expect(page.getByLabel('compare-base')).toBeHidden();
-  await expect.poll(async () => (await outline.boundingBox())!.width).toBeCloseTo(dragged, 0);
+  await expect.poll(() => width(outline)).toBeCloseTo(dragged, 0);
+});
+
+// Switching modes unmounts the design canvas; coming back rebuilds its layout from what the user
+// left, not from the panels' defaults. A dragged history width also survives closing the panel.
+test('the dragged outline and history widths survive closing the panel and a trip to Mock', async ({ page }) => {
+  await authenticate(page);
+  await createProject(page, `Mode trip ${Date.now()}`);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
+
+  const outline = page.locator('[data-panel]').first();
+  const tool = page.locator('[data-panel]').last();
+
+  const before = await width(outline);
+  await dragSeparator(page, page.locator('[data-separator]').first(), 120);
+  const outlineWidth = await width(outline);
+  expect(outlineWidth).toBeGreaterThan(before + 100);
+
+  await page.getByLabel('tool-history').click();
+  await expect(page.getByLabel('compare-base')).toBeVisible();
+  const opened = await width(tool);
+  await dragSeparator(page, page.locator('[data-separator]').last(), -100);
+  const toolWidth = await width(tool);
+  expect(toolWidth).toBeGreaterThan(opened + 80);
+
+  await page.getByLabel('close-tool').click();
+  await expect(page.getByLabel('compare-base')).toBeHidden();
+  await page.getByLabel('tool-history').click();
+  await expect(page.getByLabel('compare-base')).toBeVisible();
+  await expect.poll(() => width(tool)).toBeCloseTo(toolWidth, 0);
+
+  await page.getByRole('button', { name: 'Mock', exact: true }).click();
+  await expect(page.getByLabel('tool-history')).toBeHidden();
+  await page.getByRole('button', { name: 'Design', exact: true }).click();
+
+  await expect(page.getByLabel('compare-base')).toBeVisible();
+  await expect.poll(() => width(outline)).toBeCloseTo(outlineWidth, 0);
+  await expect.poll(() => width(tool)).toBeCloseTo(toolWidth, 0);
 });
