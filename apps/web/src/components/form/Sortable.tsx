@@ -25,10 +25,13 @@ import { GripVertical } from 'lucide-react';
 export function SortableList({
   ids,
   onReorder,
+  onActiveChange,
   children,
 }: {
   ids: string[];
   onReorder: (activeId: string, overId: string) => void;
+  /** The id being dragged, then null once the drag ends either way. */
+  onActiveChange?: (id: string | null) => void;
   children: ReactNode;
 }) {
   const sensors = useSensors(
@@ -36,11 +39,18 @@ export function SortableList({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const onDragEnd = (e: DragEndEvent) => {
+    onActiveChange?.(null);
     const { active, over } = e;
     if (over && active.id !== over.id) onReorder(String(active.id), String(over.id));
   };
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragStart={(e) => onActiveChange?.(String(e.active.id))}
+      onDragEnd={onDragEnd}
+      onDragCancel={() => onActiveChange?.(null)}
+    >
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         {children}
       </SortableContext>
