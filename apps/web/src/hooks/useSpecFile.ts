@@ -58,6 +58,8 @@ export interface SpecFile {
   version: number;
   isNew: boolean;
   dirty: boolean; // differs from the last saved version (or the file is new)
+  /** What the server holds for this file, as last read or written; null until there is any. */
+  saved: string | null;
   loaded: boolean;
   status: SaveStatus;
   conflict: number | null;
@@ -360,6 +362,7 @@ export function useSpecFile(projectId: string, path: string, onSaved?: () => voi
     version,
     isNew,
     dirty,
+    saved: savedContent,
     loaded,
     status,
     conflict,

@@ -28,8 +28,13 @@ export async function createProject(page: Page, name: string) {
   await expect(page.getByText(msg('emptyProject'))).toBeVisible();
 }
 
-/** Add an endpoint on the design canvas: + opens a placeholder GET as the detail, then the
+/** Add an endpoint from the outline: + opens a placeholder GET as the detail, then the
  * method/path are set there. Enter on the path commits it into the outline. */
+/** Select an operation in the outline. */
+export async function openOp(page: Page, method: string, path: string) {
+  await page.getByLabel(`open-op-${method}-${path}`, { exact: true }).click();
+}
+
 export async function addEndpoint(page: Page, method: string, path: string) {
   await page.getByLabel('add-endpoint').click();
   if (method !== 'get') await page.getByLabel('op-method').selectOption(method);

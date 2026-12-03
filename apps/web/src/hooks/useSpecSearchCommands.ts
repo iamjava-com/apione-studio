@@ -7,18 +7,14 @@ import type { Selection } from '../lib/router';
 import type { WorkspaceDoc } from './useWorkspaceDoc';
 
 /**
- * Feeds the ⌘K palette one search entry per endpoint and schema of `doc`. Nothing is registered
- * while `enabled` is false or there is no doc yet. `goto` owns where picking one lands; it must be
- * stable, or every render rebuilds and re-registers the whole list.
+ * Feeds the ⌘K palette one search entry per endpoint and schema of `doc` (none until there is a
+ * doc). `goto` owns where picking one lands; it must be stable, or every render rebuilds and
+ * re-registers the whole list.
  */
-export function useSpecSearchCommands(
-  doc: WorkspaceDoc | null,
-  enabled: boolean,
-  goto: (sel: Selection) => void,
-): void {
+export function useSpecSearchCommands(doc: WorkspaceDoc | null, goto: (sel: Selection) => void): void {
   const { t } = useTranslation();
   const commands = useMemo<Command[]>(() => {
-    if (!doc || !enabled) return [];
+    if (!doc) return [];
     const cmds: Command[] = [];
     for (const [p, item] of Object.entries<WorkspaceDoc>(doc.paths ?? {})) {
       for (const m of HTTP_METHODS) {
@@ -45,6 +41,6 @@ export function useSpecSearchCommands(
       });
     }
     return cmds;
-  }, [doc, enabled, goto, t]);
+  }, [doc, goto, t]);
   useRegisterCommands(commands);
 }

@@ -22,7 +22,14 @@ import {
   type OutlineRow,
 } from '../lib/outline-rows';
 import { NavHeader } from './outline/nav';
-import { DragPreview, GroupHeader, SortableRun, type RowHandlers } from './outline/OperationRows';
+import {
+  DragPreview,
+  DroppableGroupHeader,
+  GroupHeader,
+  SortableRun,
+  StaticRun,
+  type RowHandlers,
+} from './outline/OperationRows';
 import { FileList } from './outline/FileList';
 import { SchemaRow } from './outline/SchemaRow';
 import { useOpActions } from './outline/useOpActions';
@@ -40,7 +47,8 @@ const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'tr
  * The left workspace outline: a filter box over the operations (tag-grouped, with
  * cross-group drag-to-retag) and schemas. Adding an op/schema creates a placeholder and
  * opens it in the detail (no dialog). Reads the live doc and writes back through
- * `updateDoc`; selection is owned by the parent (URL).
+ * `updateDoc`; selection is owned by the parent (URL). Without `editable` it only navigates:
+ * no drag, no add, duplicate or delete.
  */
 export function OutlinePanel({
   doc,
@@ -53,6 +61,8 @@ export function OutlinePanel({
   onSelectFile,
   onDeleteFile,
   deletingPath = null,
+  editable,
+  marks,
 }: {
   doc: Doc | null;
   selection: Selection;
@@ -65,6 +75,9 @@ export function OutlinePanel({
   onDeleteFile: (path: string) => void;
   /** The file whose delete is in flight; the other rows' delete waits. */
   deletingPath?: string | null;
+  editable: boolean;
+  /** Trailing markers for rows: an operation's, a schema's, and Info's. */
+  marks?: { op?: (op: Op) => ReactNode; schema?: (name: string) => ReactNode; info?: ReactNode };
 }) {
   const { t } = useTranslation();
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
@@ -164,8 +177,11 @@ export function OutlinePanel({
 
   const rowHandlers: RowHandlers = {
     onSelectOp: (op) => onSelect({ kind: 'op', method: op.m, path: op.p }),
-    onDuplicateOp: (op) => opActions.duplicate(op.p, op.m),
-    onDeleteOp: (op) => void opActions.remove(op.p, op.m),
+    badgeOf: marks?.op,
+    ...(editable && {
+      onDuplicateOp: (op: Op) => opActions.duplicate(op.p, op.m),
+      onDeleteOp: (op: Op) => void opActions.remove(op.p, op.m),
+    }),
   };
 
   const rowContent = (row: OutlineRow): ReactNode => {
@@ -176,7 +192,7 @@ export function OutlinePanel({
             files={files}
             activePath={activePath}
             onSelectFile={onSelectFile}
-            onDeleteFile={onDeleteFile}
+            onDeleteFile={editable ? onDeleteFile : undefined}
             deletingPath={deletingPath}
           />
         );
@@ -193,6 +209,8 @@ export function OutlinePanel({
             >
               <FileText size={13} className="text-faint" />
               {t('infoSection')}
+              <span className="flex-1" />
+              {marks?.info}
             </button>
           </div>
         );
@@ -216,9 +234,11 @@ export function OutlinePanel({
                       {allCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}
                     </button>
                   )}
-                  <button aria-label="add-endpoint" className="text-faint hover:text-text" onClick={opActions.add}>
-                    <Plus size={14} />
-                  </button>
+                  {editable && (
+                    <button aria-label="add-endpoint" className="text-faint hover:text-text" onClick={opActions.add}>
+                      <Plus size={14} />
+                    </button>
+                  )}
                 </div>
               }
             />
@@ -230,18 +250,21 @@ export function OutlinePanel({
             <NavHeader
               label={t('schemas')}
               action={
-                <button aria-label="add-schema" className="text-faint hover:text-text" onClick={schemaActions.add}>
-                  <Plus size={14} />
-                </button>
+                editable && (
+                  <button aria-label="add-schema" className="text-faint hover:text-text" onClick={schemaActions.add}>
+                    <Plus size={14} />
+                  </button>
+                )
               }
             />
           </div>
         );
       case 'empty':
         return <p className="px-3 text-[13px] text-faint">{q ? t('cmdkEmpty') : '—'}</p>;
-      case 'group':
+      case 'group': {
+        const Header = editable ? DroppableGroupHeader : GroupHeader;
         return (
-          <GroupHeader
+          <Header
             tag={row.tag}
             count={row.count}
             collapsed={row.collapsed}
@@ -249,17 +272,27 @@ export function OutlinePanel({
             untaggedLabel={t('untagged')}
           />
         );
-      case 'run':
-        return <SortableRun ops={row.ops} selection={selection} on={rowHandlers} />;
+      }
+      case 'run': {
+        const Run = editable ? SortableRun : StaticRun;
+        return <Run ops={row.ops} selection={selection} on={rowHandlers} />;
+      }
       case 'schema':
         return (
           <SchemaRow
             name={row.name}
             active={selection.kind === 'schema' && selection.name === row.name}
             orphan={schemaActions.isOrphan(row.name)}
+            mark={marks?.schema?.(row.name)}
             onOpen={() => onSelect({ kind: 'schema', name: row.name })}
-            onDuplicate={() => schemaActions.duplicate(row.name)}
-            onDelete={() => void schemaActions.remove(row.name)}
+            edit={
+              editable
+                ? {
+                    onDuplicate: () => schemaActions.duplicate(row.name),
+                    onDelete: () => void schemaActions.remove(row.name),
+                  }
+                : undefined
+            }
           />
         );
     }
@@ -274,6 +307,7 @@ export function OutlinePanel({
   // while every row stays a direct child of the window. One DndContext spans every group
   // (multi-container sortable), so dragging across a boundary re-tags.
   const renderWindow = (placed: PlacedRow<OutlineRow>[]) => {
+    if (!editable) return <>{placed.map(renderRow)}</>;
     const runsByGroup = new Map<string, PlacedRow<OutlineRow>[]>();
     for (const at of placed) {
       if (at.row.kind !== 'run') continue;
@@ -313,8 +347,9 @@ export function OutlinePanel({
   return (
     <div className="flex h-full flex-col">
       {/* Filter/search — the outline can get long, so this is essential */}
-      <div className="border-b border-border p-2">
-        <div className="relative">
+      {/* h-11 lines its border up with the main pane's top row */}
+      <div className="flex h-11 shrink-0 items-center border-b border-border px-2">
+        <div className="relative w-full">
           <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-faint" />
           <Input
             aria-label="outline-filter"

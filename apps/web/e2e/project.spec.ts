@@ -70,7 +70,7 @@ test('save writes v1; YAML view, lint chip and history reflect it', async ({ pag
   await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
 
   // Two-way: switching to the YAML view shows the form edit.
-  await page.getByText('YAML', { exact: true }).click();
+  await page.getByLabel('source-view').click();
   await expect(page.getByText('My API').first()).toBeVisible();
 
   // Lint is a passive health chip now (not a sidebar tool): silent when the saved spec is valid.
@@ -91,7 +91,7 @@ test('docs, theme toggle, and the ⌘K command palette', async ({ page }) => {
   await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
 
   // Docs tab renders Scalar INLINE (no iframe) — assert the edited title shows.
-  await page.getByText('Docs', { exact: true }).click();
+  await page.getByLabel('tab-docs').click();
   await expect(page.getByText('My Docs API').first()).toBeVisible({ timeout: 15000 });
 
   // Theme toggle flips the single source (html[data-theme]); everything follows — including
@@ -241,7 +241,7 @@ test('saving commits the field that still has focus', async ({ page }) => {
 
   await page.getByLabel('open-op-get-/hello').click();
   await page.getByLabel('op-path').fill('/renamed'); // no Enter, no blur
-  await expect(page.getByLabel('unsaved')).toBeVisible();
+  await expect(page.getByLabel('changed-edit')).toBeVisible();
   await page.getByRole('button', { name: 'Save' }).click();
 
   await page.reload();

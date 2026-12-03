@@ -20,13 +20,6 @@ import { opKey, pathOf, type Op } from '../lib/outline-rows';
 type Doc = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type DragGroups = { tag: string; ids: string[] }[]; // transient tag→op-id order during a drag
 
-/** Group operations by their first tag. Declared tags always get a group here, even when empty,
- *  so you can drop ops into one and see defined-but-unused tags — that's design-canvas specific,
- *  hence the flag; the ordering itself is shared with the Mock navigator. */
-function buildOpGroups(ops: Op[], tagOrder: string[]): { tag: string; ops: Op[] }[] {
-  return groupByTag(ops, tagOrder, true);
-}
-
 /**
  * The operation-outline drag/reorder/retag state machine, kept out of the render.
  *
@@ -55,7 +48,7 @@ export function useOpsDnd(
   );
 
   const grouped = liveOps.some((o) => o.tag !== '') || tagOrder.length > 0;
-  const opGroups = buildOpGroups(shownOps, tagOrder);
+  const opGroups = groupByTag(shownOps, tagOrder);
   const opById = new Map(liveOps.map((o) => [opKey(o), o]));
   const draggingOp = draggingId ? opById.get(draggingId) : undefined;
 
@@ -168,7 +161,7 @@ export function useOpsDnd(
     justMovedGroup.current = false;
     freezeAt.current = null;
     setDraggingId(String(e.active.id));
-    const groups = buildOpGroups(liveOps, tagOrder).map((g) => ({
+    const groups = groupByTag(liveOps, tagOrder).map((g) => ({
       tag: g.tag,
       ids: g.ops.map(opKey),
     }));

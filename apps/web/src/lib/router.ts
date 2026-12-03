@@ -56,26 +56,27 @@ export function useLocation(): string {
 
 // ── app URL scheme ──────────────────────────────────────────────────────────
 //   /                        project list
-//   /p/{id}                  project · design mode · Info
-//   /p/{id}/mock             project · mock mode
-//   /p/{id}/docs             project · docs mode
-//   ?sel=op:{method}:{path}  selected operation (design mode)
-//   ?sel=schema:{name}       selected schema (design mode)
+//   /p/{id}                  project · Info · the role's default tab
+//   ?sel=op:{method}:{path}  selected operation
+//   ?sel=schema:{name}       selected schema
+//   &tab=docs|edit|mock      the selected item's tab; `source` is the whole file as YAML
+//   /p/{id}/mock, /p/{id}/docs   1.x mode links, read as tab=mock / tab=docs
 
-export type Mode = 'design' | 'mock' | 'docs';
+export type Tab = 'docs' | 'edit' | 'mock' | 'source';
+const TABS: readonly string[] = ['docs', 'edit', 'mock', 'source'];
 export type Selection =
   { kind: 'info' } | { kind: 'op'; method: string; path: string } | { kind: 'schema'; name: string };
 
 export const routes = {
   home: () => '/',
   admin: () => '/admin/users',
-  project: (id: string, mode: Mode = 'design', sel: Selection = { kind: 'info' }) => {
-    let path = `/p/${encodeURIComponent(id)}`;
-    if (mode !== 'design') path += `/${mode}`;
-    let q = '';
-    if (sel.kind === 'op') q = `?sel=op:${sel.method}:${encodeURIComponent(sel.path)}`;
-    else if (sel.kind === 'schema') q = `?sel=schema:${encodeURIComponent(sel.name)}`;
-    return path + q;
+  /** `tab` null leaves the choice to the workspace (the role's default). */
+  project: (id: string, sel: Selection = { kind: 'info' }, tab: Tab | null = null) => {
+    const q: string[] = [];
+    if (sel.kind === 'op') q.push(`sel=op:${sel.method}:${encodeURIComponent(sel.path)}`);
+    else if (sel.kind === 'schema') q.push(`sel=schema:${encodeURIComponent(sel.name)}`);
+    if (tab) q.push(`tab=${tab}`);
+    return `/p/${encodeURIComponent(id)}` + (q.length ? `?${q.join('&')}` : '');
   },
 };
 
@@ -90,20 +91,26 @@ export function isAdminRoute(loc: string): boolean {
   return loc.split('?')[0].replace(/\/$/, '') === '/admin/users';
 }
 
-/** Mode + selection for the project workspace, parsed from the URL. */
-export function parseWorkspace(loc: string): { mode: Mode; sel: Selection } {
+/**
+ * Selection + tab for the project workspace, parsed from the URL. `legacy` marks a 1.x mode link,
+ * which the workspace rewrites to the current form.
+ */
+export function parseWorkspace(loc: string): { sel: Selection; tab: Tab | null; legacy: boolean } {
   const [path, query = ''] = loc.split('?');
+  const params = new URLSearchParams(query);
   const seg = path.split('/')[3];
-  const mode: Mode = seg === 'docs' || seg === 'mock' ? seg : 'design';
+  const legacy = seg === 'docs' || seg === 'mock';
+  const raw = params.get('tab');
+  const tab: Tab | null = legacy ? (seg as Tab) : raw && TABS.includes(raw) ? (raw as Tab) : null;
 
   let sel: Selection = { kind: 'info' };
-  const raw = new URLSearchParams(query).get('sel');
-  if (raw?.startsWith('op:')) {
-    const rest = raw.slice(3);
+  const rawSel = params.get('sel');
+  if (rawSel?.startsWith('op:')) {
+    const rest = rawSel.slice(3);
     const i = rest.indexOf(':');
     if (i > 0) sel = { kind: 'op', method: rest.slice(0, i), path: decodeURIComponent(rest.slice(i + 1)) };
-  } else if (raw?.startsWith('schema:')) {
-    sel = { kind: 'schema', name: decodeURIComponent(raw.slice(7)) };
+  } else if (rawSel?.startsWith('schema:')) {
+    sel = { kind: 'schema', name: decodeURIComponent(rawSel.slice(7)) };
   }
-  return { mode, sel };
+  return { sel, tab, legacy };
 }

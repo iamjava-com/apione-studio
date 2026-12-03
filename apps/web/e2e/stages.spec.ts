@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { addEndpoint, authenticate, createProject, msg } from './helpers';
 
 /**
- * A stage is the one thing on the design canvas that is not in the document: it saves on change,
+ * A stage is the one thing in the editor that is not in the document: it saves on change,
  * outside the save bar, and it survives a reload without anything being written to the file. Both
  * halves of that are only observable through the real app.
  */

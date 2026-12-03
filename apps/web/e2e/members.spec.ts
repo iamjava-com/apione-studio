@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { authenticate, createProject, createUserViaDialog } from './helpers';
+import { authenticate, createProject, createUserViaDialog, msg } from './helpers';
 
 // Read-only members get no Design tab, and Settings opens on the only section they can see.
 test('a read-only member has no design tab and lands on the visible settings section', async ({ page }) => {
@@ -38,9 +38,13 @@ test('a read-only member has no design tab and lands on the visible settings sec
   await expect(page.getByLabel('Owner')).toHaveCount(0);
   await page.getByText(/^RO /).first().click();
 
-  // No Design tab (editing can't be saved), and the viewer lands on Docs.
-  await expect(page.getByRole('button', { name: 'Design', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Docs', exact: true })).toBeVisible();
+  // The project was never saved: no starter endpoints in a read-only outline (that would be a spec
+  // nobody wrote), no Edit tab, and the viewer lands on Docs, which says there is nothing yet.
+  await expect(page.getByLabel('outline-filter')).toBeVisible();
+  await expect(page.getByLabel('open-op-get-/hello', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('add-endpoint')).toHaveCount(0);
+  await expect(page.getByLabel('tab-edit')).toHaveCount(0);
+  await expect(page.getByText(msg('docsEmptyHint'))).toBeVisible();
 
   // Settings hides General/rename, but the roster is readable — and it opens there.
   await page.getByRole('button', { name: 'Settings' }).click();

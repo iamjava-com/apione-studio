@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDroppable } from '@dnd-kit/core';
 import { useSortable } from '@dnd-kit/sortable';
@@ -12,11 +13,13 @@ import { StageDot } from '../ui/stage-dot';
 import { useStages } from '../OperationStages';
 import { NavItem, RowActions } from './nav';
 
-/** What a row can do to the operation it shows. The panel owns all three. */
+/** What a row can do to the operation it shows. The panel owns these; a read-only outline passes
+ *  neither duplicate nor delete. `badgeOf` fills the row's trailing slot. */
 export type RowHandlers = {
   onSelectOp: (op: Op) => void;
-  onDuplicateOp: (op: Op) => void;
-  onDeleteOp: (op: Op) => void;
+  onDuplicateOp?: (op: Op) => void;
+  onDeleteOp?: (op: Op) => void;
+  badgeOf?: (op: Op) => ReactNode;
 };
 
 const isActive = (selection: Selection, op: Op) =>
@@ -51,14 +54,21 @@ function RowBody({ op, on }: { op: Op; on: RowHandlers }) {
           </span>
         )}
       </div>
-      <RowActions>
-        <button aria-label="duplicate-op" className="text-faint hover:text-text" onClick={() => on.onDuplicateOp(op)}>
-          <Copy size={14} />
-        </button>
-        <button aria-label="delete-op" className="text-faint hover:text-delete" onClick={() => on.onDeleteOp(op)}>
-          <Trash2 size={14} />
-        </button>
-      </RowActions>
+      {on.badgeOf?.(op)}
+      {on.onDuplicateOp && on.onDeleteOp && (
+        <RowActions>
+          <button
+            aria-label="duplicate-op"
+            className="text-faint hover:text-text"
+            onClick={() => on.onDuplicateOp!(op)}
+          >
+            <Copy size={14} />
+          </button>
+          <button aria-label="delete-op" className="text-faint hover:text-delete" onClick={() => on.onDeleteOp!(op)}>
+            <Trash2 size={14} />
+          </button>
+        </RowActions>
+      )}
     </>
   );
 }
@@ -107,26 +117,41 @@ export function SortableRun({ ops, selection, on }: { ops: Op[]; selection: Sele
   );
 }
 
-/** A tag group's header: folds the group, and is also a drop target so an op can be dropped into
- *  an otherwise-empty group (a transient state while dragging the last op out of a group). */
+/** A path's methods without drag handles, for an outline that cannot be edited. */
+export function StaticRun({ ops, selection, on }: { ops: Op[]; selection: Selection; on: RowHandlers }) {
+  return (
+    <div role="group" aria-label={`path-${ops[0]!.p}`}>
+      {ops.map((op) => (
+        <NavItem key={opKey(op)} active={isActive(selection, op)}>
+          <RowBody op={op} on={on} />
+        </NavItem>
+      ))}
+    </div>
+  );
+}
+
+type GroupHeaderProps = {
+  tag: string;
+  count: number;
+  collapsed: boolean;
+  onToggle: () => void;
+  untaggedLabel: string;
+};
+
+/** A tag group's header; it folds the group. */
 export function GroupHeader({
   tag,
   count,
   collapsed,
   onToggle,
   untaggedLabel,
-}: {
-  tag: string;
-  count: number;
-  collapsed: boolean;
-  onToggle: () => void;
-  untaggedLabel: string;
-}) {
-  const { setNodeRef, isOver } = useDroppable({ id: `group:${tag}` });
+  dropRef,
+  isOver = false,
+}: GroupHeaderProps & { dropRef?: (el: HTMLElement | null) => void; isOver?: boolean }) {
   return (
     <div className="pt-1">
       <button
-        ref={setNodeRef}
+        ref={dropRef}
         onClick={onToggle}
         aria-label={`group-${tag || 'untagged'}`}
         className={cn(
@@ -142,6 +167,13 @@ export function GroupHeader({
       </button>
     </div>
   );
+}
+
+/** A group header that is also a drop target, so an op can be dropped into an otherwise-empty
+ *  group (a transient state while dragging the last op out of a group). Needs a DndContext. */
+export function DroppableGroupHeader(props: GroupHeaderProps) {
+  const { setNodeRef, isOver } = useDroppable({ id: `group:${props.tag}` });
+  return <GroupHeader {...props} dropRef={setNodeRef} isOver={isOver} />;
 }
 
 /** The floating copy under the cursor while an operation is dragged. It names the path when the

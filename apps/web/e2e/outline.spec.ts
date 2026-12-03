@@ -268,7 +268,7 @@ test('picking an operation up and putting it back changes nothing', async ({ pag
   const start = ['open-op-get-/hello', 'open-op-get-/b', 'open-op-get-/a'];
   await expect.poll(order3).toEqual(start);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByLabel('unsaved')).toBeHidden();
+  await expect(page.getByLabel('changed-edit')).toBeHidden();
 
   // Not a drag to a target — a wiggle inside the row's own slot, so it stays hand-rolled.
   const handle = page
@@ -287,7 +287,7 @@ test('picking an operation up and putting it back changes nothing', async ({ pag
 
   await expect.poll(order3).toEqual(start);
   // Not just the same order: a drop that changed nothing must not have written to the doc at all.
-  await expect(page.getByLabel('unsaved')).toBeHidden();
+  await expect(page.getByLabel('changed-edit')).toBeHidden();
 
   function order3() {
     return page.locator('[aria-label^="open-op-"]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
@@ -314,7 +314,7 @@ test('a drop moves the dragged path only, leaving the rest of the file in place'
     .locator('xpath=preceding-sibling::button[@aria-label="drag-handle"]');
   await drag(page, handle, page.getByLabel('open-op-get-/b'));
 
-  await page.getByRole('button', { name: 'YAML', exact: true }).click();
+  await page.getByLabel('source-view').click();
   // /a never moved: it keeps the first slot it had in the file, above the two that were dragged.
   await expect
     .poll(async () =>
