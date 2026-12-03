@@ -17,7 +17,7 @@ import { PaneLoading } from './ui/pane-loading';
  * it explains *why* the generated response looks the way it does, which is worth having — but
  * only when asked, or it is just another read-only panel nobody wanted.
  *
- * The way to change it is to edit the spec, so the dialog ends in a jump to the design canvas.
+ * The way to change it is to edit the spec, so the dialog ends in a jump to the Edit tab.
  */
 export function MockSchemaDialog({
   open,

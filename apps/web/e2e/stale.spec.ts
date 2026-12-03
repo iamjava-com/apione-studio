@@ -39,14 +39,14 @@ test('unsaved edits are replayed on top of a co-author’s save, silently', asyn
   await page.getByLabel('open-op-get-/hello').click();
   await page.getByLabel('op-description').fill('Mine, unsaved.');
   await page.getByLabel('op-description').blur();
-  await expect(page.getByLabel('unsaved')).toBeVisible();
+  await expect(page.getByLabel('changed-edit')).toBeVisible();
 
   await otherAuthorAdds(page, projectId, '/pets');
   await page.getByRole('button', { name: 'Info' }).click();
 
   // Both sides, no prompt: their endpoint arrives, the edit is still unsaved and still ours.
   await expect(page.getByLabel('open-op-get-/pets')).toBeVisible();
-  await expect(page.getByLabel('unsaved')).toBeVisible();
+  await expect(page.getByLabel('changed-edit')).toBeVisible();
   await expect(page.getByText('v2', { exact: true })).toBeVisible(); // rebased onto their version
   await page.getByLabel('open-op-get-/hello').click();
   await expect(page.getByLabel('op-description')).toHaveValue('Mine, unsaved.');

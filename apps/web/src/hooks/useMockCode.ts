@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError, type MockCatalog, type MockMode } from '../api';
 import { errorText } from '../lib/errors';
@@ -35,7 +35,7 @@ const dropDraft = (d: Record<string, string>, k: string): Record<string, string>
  * The saved/draft/conflict state machine behind the Mock editor: per-endpoint saved code,
  * the draft layer, optimistic-version saves, conflict reporting, and mode switches.
  * `key` is the selected operation's id (null with nothing selected); `drafts` live in the
- * workspace so an unsaved edit survives leaving Mock mode.
+ * workspace so an unsaved edit survives leaving the Mock tab.
  */
 export function useMockCode({
   projectId,
@@ -129,7 +129,6 @@ export function useMockCode({
   // A draft only exists while it differs from what's saved (see setCode), so its mere presence
   // is the dirty signal — no comparison needed by anyone reading this from outside.
   const dirty = key !== null && drafts[key] !== undefined;
-  const dirtyKeys = useMemo(() => new Set(Object.keys(drafts)), [drafts]);
 
   const setCode = (v: string) => {
     if (!key) return;
@@ -176,7 +175,7 @@ export function useMockCode({
     loadCode(key);
   };
 
-  /** Throw away the unsaved edit — same action, wording and confirmation as the design canvas. */
+  /** Throw away the unsaved edit — same action, wording and confirmation as the spec's Reset. */
   const reset = async () => {
     if (!key) return;
     if (!(await confirm({ message: t('resetConfirm'), confirmLabel: t('reset'), danger: true }))) return;
@@ -226,7 +225,6 @@ export function useMockCode({
     conflict,
     code,
     dirty,
-    dirtyKeys,
     setCode,
     save,
     reloadCode,

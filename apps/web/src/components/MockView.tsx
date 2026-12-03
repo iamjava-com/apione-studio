@@ -14,17 +14,14 @@ import { Spinner } from './ui/spinner';
 import { PaneLoading } from './ui/pane-loading';
 import { EditorPlaceholder } from './ui/editor-placeholder';
 import { MockDebugPanel } from './MockDebugPanel';
-import { MockOperationList } from './MockOperationList';
-import { MethodBadge } from './ui/method-badge';
 import { ResizeHandle } from './ui/resize-handle';
 import { MockHelpDialog } from './MockHelpDialog';
 import { MockSchemaDialog } from './MockSchemaDialog';
-import type { Selection } from '../lib/router';
 import { useMockCode } from '../hooks/useMockCode';
 
 /**
- * Mock mode — pick an operation, choose auto or scripted, and author the function that answers it.
- * Read-only without mock:write; the tab itself needs mock:read, which Viewer does not hold.
+ * An operation's Mock tab: choose auto or scripted, author the function that answers it, and try
+ * it. Read-only without mock:write; the tab itself needs mock:read, which Viewer does not hold.
  */
 export function MockView({
   projectId,
@@ -32,8 +29,7 @@ export function MockView({
   catalog,
   catalogError,
   reloadCatalog,
-  selection,
-  onSelect,
+  opId,
   drafts,
   setDrafts,
   onEditSchema,
@@ -42,17 +38,18 @@ export function MockView({
   canWrite: boolean;
   /** Which operations can hold a mock. Owned by the workspace, like the drafts below. */
   catalog: MockCatalog | null;
-  /** Why there is no catalog, so the list has nothing to wait for; null while it may still come. */
+  /** Why there is no catalog, so there is nothing to wait for; null while it may still come. */
   catalogError: MockCatalogError | null;
   /** Ask for a re-read after a write of our own; document writes the workspace handles itself. */
   reloadCatalog: () => void;
-  selection: Selection;
-  onSelect: (sel: Selection) => void;
-  /** Unsaved buffers keyed by operation id. Owned by the workspace, not this view: leaving Mock
-   *  mode unmounts us, and an edit must survive that just as it survives switching endpoints. */
+  /** The selected operation's `x-apione-id` in the live document; null when it has none yet. An
+   *  operation renamed in the editor keeps its id, so its mock is still found here. */
+  opId: string | null;
+  /** Unsaved buffers keyed by operation id. Owned by the workspace, not this view: leaving the
+   *  Mock tab unmounts us, and an edit must survive that just as it survives switching endpoints. */
   drafts: Record<string, string>;
   setDrafts: (update: (d: Record<string, string>) => Record<string, string>) => void;
-  /** Jump to the design canvas on this operation — where a schema is actually edited. */
+  /** Open this operation's Edit tab — where a schema is actually edited. */
   onEditSchema?: (op: { method: string; path: string }) => void;
 }) {
   const { t } = useTranslation();
@@ -61,34 +58,16 @@ export function MockView({
   const [schemaOpen, setSchemaOpen] = useState(false);
   const editorRef = useRef<{ getAction: (id: string) => { run: () => void } | null } | null>(null);
 
-  // Design mode's selection carries over, so switching tabs lands on the same endpoint — but only
-  // the catalog can say whether that endpoint can hold a mock. Anything it doesn't list (Info, a
-  // schema, an operation added to the file outside the App and not saved since) shows the empty
-  // state, and the selection is left alone so switching back hasn't moved it.
+  // The catalog is the saved spec: its method and path are where the gateway answers, even while
+  // the editor holds a rename.
   const active: MockOperation | undefined = useMemo(
-    () =>
-      selection.kind === 'op'
-        ? catalog?.operations.find((o) => o.method === selection.method && o.path === selection.path)
-        : undefined,
-    [catalog, selection],
+    () => (opId ? catalog?.operations.find((o) => o.opId === opId) : undefined),
+    [catalog, opId],
   );
   const key = active?.opId ?? null;
 
-  const {
-    saving,
-    switching,
-    loaded,
-    error,
-    conflict,
-    code,
-    dirty,
-    dirtyKeys,
-    setCode,
-    save,
-    reloadCode,
-    reset,
-    changeMode,
-  } = useMockCode({ projectId, key, catalog, reloadCatalog, drafts, setDrafts });
+  const { saving, switching, loaded, error, conflict, code, dirty, setCode, save, reloadCode, reset, changeMode } =
+    useMockCode({ projectId, key, catalog, reloadCatalog, drafts, setDrafts });
 
   const mode = active?.mode ?? 'auto';
   // Monaco keys the language service off the model URI, so it has to look like a real .js file.
@@ -97,34 +76,22 @@ export function MockView({
 
   return (
     <Group orientation="horizontal" className="h-full">
-      <Panel defaultSize="22%" minSize="14%" collapsible collapsedSize="0%" className="bg-surface">
-        <MockOperationList
-          catalog={catalog}
-          error={catalogError}
-          activeKey={key}
-          dirtyKeys={dirtyKeys}
-          onPick={(o) => onSelect({ kind: 'op', method: o.method, path: o.path })}
-        />
-      </Panel>
-      <ResizeHandle />
-
-      <Panel defaultSize="48%" minSize="30%">
+      <Panel defaultSize="62%" minSize="30%">
         {!active ? (
           <div className="flex h-full items-center justify-center p-6 text-center text-[13px] text-muted">
-            {t('mockPickEndpoint')}
+            {catalogError === 'failed' ? (
+              <span className="text-delete">{t('mockCatalogFailed')}</span>
+            ) : catalog || catalogError === 'missing' ? (
+              t('mockSaveFirst')
+            ) : (
+              <PaneLoading />
+            )}
           </div>
         ) : (
           <div className="flex h-full flex-col">
             <div className="flex h-10 items-center gap-2 border-b border-border px-3">
-              <MethodBadge method={active.method} className="shrink-0" />
-              <span className="min-w-0 truncate font-mono text-[13px]">{active.path}</span>
               {mode === 'scripted' && readOnly && (
                 <span className="shrink-0 rounded bg-raised px-1.5 py-0.5 text-[11px] text-muted">{t('readOnly')}</span>
-              )}
-              {dirty && (
-                <span aria-label="unsaved" className="shrink-0 text-[12px] text-brand">
-                  {t('unsavedTitle')}
-                </span>
               )}
               <div className="flex-1" />
               {mode === 'scripted' && (
@@ -153,12 +120,13 @@ export function MockView({
                   className="shrink-0 border-delete text-delete hover:bg-delete/10"
                   onClick={() => void reset()}
                 >
-                  {t('reset')}
+                  {t('mockReset')}
                 </Button>
               )}
               <ModeToggle mode={mode} pending={switching} disabled={!canWrite} onChange={(m) => void changeMode(m)} />
               {mode === 'scripted' && canWrite && (
                 <Button
+                  aria-label="mock-save"
                   variant="brand"
                   size="sm"
                   className="shrink-0"
@@ -166,12 +134,12 @@ export function MockView({
                   busy={saving}
                   onClick={() => void save()}
                 >
-                  {saving ? t('saving') : t('save')}
+                  {saving ? t('saving') : t('mockSave')}
                 </Button>
               )}
             </div>
 
-            {/* Its own row, like the design canvas: the toolbar is full of controls, and a message
+            {/* Its own row, like the spec's banners: the toolbar is full of controls, and a message
                 squeezed in between them is a message nobody can read. */}
             {conflict && (
               <div
@@ -254,12 +222,12 @@ export function MockView({
           projectId={projectId}
           method={active.method}
           path={active.path}
-          // Mock and Design share the selection, so "edit it" is a mode switch, not a search.
+          // The tabs share the selection, so "edit it" is a tab switch, not a search.
           onEditInDesign={onEditSchema ? () => onEditSchema(active) : undefined}
         />
       )}
 
-      <Panel defaultSize="30%" minSize="18%" collapsible collapsedSize="0%" className="bg-surface">
+      <Panel defaultSize="38%" minSize="18%" collapsible collapsedSize="0%" className="bg-surface">
         <MockDebugPanel
           projectId={projectId}
           basePaths={catalog?.basePaths ?? ['']}

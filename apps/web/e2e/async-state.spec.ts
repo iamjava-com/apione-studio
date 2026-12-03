@@ -48,6 +48,6 @@ test('a failed docs export shows the empty state', async ({ page }) => {
     route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }),
   );
 
-  await page.getByText('Docs', { exact: true }).click();
+  await page.getByLabel('tab-docs').click();
   await expect(page.getByText(msg('docsEmptyTitle'))).toBeVisible();
 });

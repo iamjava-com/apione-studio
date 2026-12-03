@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { authenticate, createProject, msg } from './helpers';
+import { authenticate, createProject, msg, openOp } from './helpers';
 
 // Replace path: a Postman collection is converted to OpenAPI via Settings → Replace.
 test('replace a project spec from a Postman collection (Settings)', async ({ page }) => {
@@ -35,10 +35,11 @@ test('replacing the spec while Mock is open drops the endpoints it retired', asy
   await authenticate(page);
   await createProject(page, `Mock sync ${Date.now()}`);
   await page.getByRole('button', { name: 'Save' }).click(); // the starter only exists once written
-  await expect(page.getByLabel('unsaved')).toHaveCount(0);
+  await expect(page.getByLabel('changed-edit')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Mock' }).click();
-  await expect(page.getByText('Say hello')).toBeVisible();
+  await openOp(page, 'get', '/hello');
+  await page.getByLabel('tab-mock').click();
+  await expect(page.getByText('Auto mock is serving this endpoint')).toBeVisible();
 
   const spec =
     "openapi: 3.1.0\ninfo: { title: Replaced, version: 1.0.0 }\npaths:\n  /bye:\n    get:\n      summary: Say bye\n      responses: { '200': { description: ok } }\n";

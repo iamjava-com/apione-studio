@@ -26,7 +26,7 @@ test('a burst of typing in the YAML view loses nothing and keeps the cursor', as
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(page.getByLabel('Title')).toHaveValue('Big', { timeout: 15000 });
 
-  await page.getByRole('button', { name: 'YAML', exact: true }).click();
+  await page.getByLabel('source-view').click();
   const editor = page.locator('.monaco-editor').first();
   await expect(editor).toBeVisible();
   // Reveal puts the cursor on the `/things/0:` key; two lines down is its summary.
@@ -65,7 +65,7 @@ test('a restore while the YAML view is open updates the text', async ({ page }) 
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(msg('saved', { version: 2 }))).toBeVisible();
 
-  await page.getByRole('button', { name: 'YAML', exact: true }).click();
+  await page.getByLabel('source-view').click();
   await expect(page.locator('.monaco-editor').first()).toContainText('Second Draft');
 
   await page.getByLabel('tool-history').click();

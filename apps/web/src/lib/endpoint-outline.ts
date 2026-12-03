@@ -1,9 +1,6 @@
-/**
- * How endpoints are filtered and grouped in a navigator. Shared so the design outline and the
- * Mock canvas behave identically — finding an endpoint shouldn't work differently per tab.
- */
+/** How the outline filters and groups endpoints. */
 
-/** The bits of an endpoint a navigator needs; each view keeps its own richer shape. */
+/** The bits of an endpoint the filter reads. */
 export interface EndpointLike {
   method: string;
   path: string;
@@ -25,23 +22,17 @@ export function matchesEndpointFilter(op: EndpointLike, filter: string): boolean
 
 /**
  * Group by first tag. Order follows top-level `tags:` then first appearance (mirroring how
- * Scalar/Redoc order the docs), with untagged last.
- *
- * `keepEmptyDeclared` materializes declared-but-unused tags: the design outline needs them as
- * drop targets, while a read-only list would just show empty groups.
+ * Scalar/Redoc order the docs), with untagged last. A tag declared but unused still gets its
+ * group: it is somewhere an operation can be dragged to.
  */
-export function groupByTag<T extends { tag?: string }>(
-  items: T[],
-  tagOrder: string[],
-  keepEmptyDeclared = false,
-): { tag: string; ops: T[] }[] {
+export function groupByTag<T extends { tag?: string }>(items: T[], tagOrder: string[]): { tag: string; ops: T[] }[] {
   const byTag = new Map<string, T[]>();
   for (const item of items) {
     const tag = item.tag ?? '';
     if (!byTag.has(tag)) byTag.set(tag, []);
     byTag.get(tag)!.push(item);
   }
-  if (keepEmptyDeclared) for (const tag of tagOrder) if (tag && !byTag.has(tag)) byTag.set(tag, []);
+  for (const tag of tagOrder) if (tag && !byTag.has(tag)) byTag.set(tag, []);
 
   const ordered: string[] = [];
   for (const tag of tagOrder) if (byTag.has(tag) && !ordered.includes(tag)) ordered.push(tag);

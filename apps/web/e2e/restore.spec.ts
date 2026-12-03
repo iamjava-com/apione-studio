@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { authenticate, createProject, msg } from './helpers';
+import { authenticate, createProject, msg, openOp } from './helpers';
 
 /** Drag a panel separator sideways by `dx` pixels. */
 async function dragSeparator(page: Page, separator: Locator, dx: number) {
@@ -40,7 +40,7 @@ test('restoring v1 brings its content back as a new version on top', async ({ pa
   // is nothing unsaved — a restore is a server-side write, not a local edit.
   await expect(v3row).toContainText(msg('current'));
   await expect(page.getByLabel('Title')).toHaveValue(name);
-  await expect(page.getByLabel('unsaved')).toBeHidden();
+  await expect(page.getByLabel('changed-edit')).toBeHidden();
 });
 
 // Opening the inspect panel must not remount the workspace (that re-parses the spec and freezes the
@@ -51,7 +51,7 @@ test('opening history leaves the editor as it was', async ({ page }) => {
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
 
-  await page.getByRole('button', { name: 'YAML', exact: true }).click();
+  await page.getByLabel('source-view').click();
   await expect(page.locator('.monaco-editor').first()).toBeVisible();
 
   // The outline keeps its width through open and close: the tool panel takes from the editor.
@@ -125,9 +125,9 @@ test('opening history keeps the outline at the width it was dragged to', async (
   await expect.poll(() => width(outline)).toBeCloseTo(dragged, 0);
 });
 
-// Switching modes unmounts the design canvas; coming back rebuilds its layout from what the user
-// left, not from the panels' defaults. A dragged history width also survives closing the panel.
-test('the dragged outline and history widths survive closing the panel and a trip to Mock', async ({ page }) => {
+// The layout is rebuilt from the widths the user last dragged to, not from the panels' defaults:
+// closing and reopening History, or a tab with panels of its own, must not reset them.
+test('the dragged outline and history widths survive closing the panel and switching tabs', async ({ page }) => {
   await authenticate(page);
   await createProject(page, `Mode trip ${Date.now()}`);
   await page.getByRole('button', { name: 'Save' }).click();
@@ -154,9 +154,10 @@ test('the dragged outline and history widths survive closing the panel and a tri
   await expect(page.getByLabel('compare-base')).toBeVisible();
   await expect.poll(() => width(tool)).toBeCloseTo(toolWidth, 0);
 
-  await page.getByRole('button', { name: 'Mock', exact: true }).click();
-  await expect(page.getByLabel('tool-history')).toBeHidden();
-  await page.getByRole('button', { name: 'Design', exact: true }).click();
+  await openOp(page, 'get', '/hello');
+  await page.getByLabel('tab-mock').click();
+  await expect(page.getByText('Auto mock is serving this endpoint')).toBeVisible();
+  await page.getByLabel('tab-edit').click();
 
   await expect(page.getByLabel('compare-base')).toBeVisible();
   await expect.poll(() => width(outline)).toBeCloseTo(outlineWidth, 0);

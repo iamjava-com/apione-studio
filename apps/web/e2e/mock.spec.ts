@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { addEndpoint, authenticate, createProject, msg } from './helpers';
+import { addEndpoint, authenticate, createProject, msg, openOp } from './helpers';
 
 // A mock leaves no trace in the document, so nothing about it moves the file's version — the view
 // has to ask for it again on its own or it shows what was true when the tab was opened.
@@ -8,7 +8,7 @@ test('another author’s mock mode and code arrive when the selection changes', 
   await createProject(page, `Mock revisit ${Date.now()}`);
   await addEndpoint(page, 'get', '/orders');
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByLabel('unsaved')).toHaveCount(0);
+  await expect(page.getByLabel('changed-edit')).toHaveCount(0);
 
   const projectId = new URL(page.url()).pathname.split('/')[2];
   const tok = await page.evaluate(() => localStorage.getItem('apione-token'));
@@ -19,8 +19,8 @@ test('another author’s mock mode and code arrive when the selection changes', 
   };
 
   // Ours: open the starter's mock and switch it to scripted, which caches its code here.
-  await page.getByRole('button', { name: 'Mock', exact: true }).click();
-  await page.getByText('Say hello').click();
+  await openOp(page, 'get', '/hello');
+  await page.getByLabel('tab-mock').click();
   await page.getByRole('button', { name: 'Scripted', exact: true }).click();
   await expect(page.locator('.monaco-editor').first()).toContainText('MockResponse');
 
@@ -40,10 +40,9 @@ test('another author’s mock mode and code arrive when the selection changes', 
   // Leaving the endpoint and coming back re-reads the code the cache was holding, and the catalog
   // that says the other endpoint is scripted now. (No assertion that it is still stale first — the
   // editor taking focus can itself count as a revisit, and that race is not what is under test.)
-  const ordersRow = page.getByTitle('/orders', { exact: true });
-  await ordersRow.click();
-  await expect(ordersRow).toContainText('Scripted');
-  await page.getByText('Say hello').click();
+  await openOp(page, 'get', '/orders');
+  await expect(page.getByLabel('path-/orders')).toContainText('Scripted');
+  await openOp(page, 'get', '/hello');
   await expect(page.locator('.monaco-editor').first()).toContainText('theirs, not ours');
 });
 
@@ -53,14 +52,14 @@ test('a mock saved out from under you gets the conflict banner, and reload takes
   await authenticate(page);
   await createProject(page, `Mock conflict ${Date.now()}`);
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByLabel('unsaved')).toHaveCount(0);
+  await expect(page.getByLabel('changed-edit')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Mock', exact: true }).click();
-  await page.getByText('Say hello').click();
+  await openOp(page, 'get', '/hello');
+  await page.getByLabel('tab-mock').click();
   await page.getByRole('button', { name: 'Scripted', exact: true }).click();
   await page.locator('.monaco-editor').first().click();
   await page.keyboard.type('// ours');
-  await expect(page.getByLabel('unsaved')).toBeVisible();
+  await expect(page.getByLabel('changed-mock')).toBeVisible();
 
   // Someone else writes the same mock while our edit is still unsaved.
   const projectId = new URL(page.url()).pathname.split('/')[2];
@@ -75,10 +74,10 @@ test('a mock saved out from under you gets the conflict banner, and reload takes
   });
   expect(written.ok()).toBeTruthy();
 
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByLabel('mock-save').click();
   const banner = page.getByLabel('mock-conflict');
   await expect(banner).toContainText(msg('mockConflict'));
-  await expect(page.getByLabel('unsaved')).toBeVisible(); // refused, so the edit is still ours to keep
+  await expect(page.getByLabel('changed-mock')).toBeVisible(); // refused, so the edit is still ours to keep
 
   // Reload is the way out, and it says what it costs before taking it.
   await banner.getByRole('button', { name: 'Reload' }).click();
@@ -97,11 +96,11 @@ test('a declared server’s base path moves the mock address, and the docs follo
   await page.getByLabel('add-server').click();
   await page.getByLabel('server-url').fill('https://api.example.com/v1');
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByLabel('unsaved')).toHaveCount(0);
+  await expect(page.getByLabel('changed-edit')).toHaveCount(0);
 
   const projectId = new URL(page.url()).pathname.split('/')[2];
-  await page.getByRole('button', { name: 'Mock', exact: true }).click();
-  await page.getByText('Say hello').click();
+  await openOp(page, 'get', '/hello');
+  await page.getByLabel('tab-mock').click();
 
   // One endpoint, one address — the panel says where the prefix came from rather than listing both.
   const urls = page.getByLabel('mock-urls').getByRole('listitem');
@@ -113,20 +112,20 @@ test('a declared server’s base path moves the mock address, and the docs follo
   // apps/server/test/mock.test.ts; here only the panel and the docs are under test.)
 
   // The docs' Mock server has to move with it, or every "Send" in there is a 404.
-  await page.getByText('Docs', { exact: true }).click();
+  await page.getByLabel('tab-docs').click();
   await expect(page.getByText(`/mock/${projectId}/v1`).first()).toBeVisible({ timeout: 15000 });
 
   // A second server at the root is a declaration too: it puts the bare address back, listed in the
   // order the two were written.
-  await page.getByRole('button', { name: 'Design', exact: true }).click();
   await page.getByRole('button', { name: 'Info' }).click();
+  await page.getByLabel('tab-edit').click();
   await page.getByLabel('add-server').click();
   await page.getByLabel('server-url').last().fill('/');
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByLabel('unsaved')).toHaveCount(0);
+  await expect(page.getByLabel('changed-edit')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Mock', exact: true }).click();
-  await page.getByText('Say hello').click();
+  await openOp(page, 'get', '/hello');
+  await page.getByLabel('tab-mock').click();
   await expect(urls).toHaveCount(2);
   await expect(urls.first()).toContainText(`/mock/${projectId}/v1/hello`);
   await expect(urls.last()).toContainText(`/mock/${projectId}/hello`);
@@ -136,29 +135,27 @@ test('deleting an operation drops its mock draft, so leaving asks nothing', asyn
   await authenticate(page);
   await createProject(page, `Mock draft ${Date.now()}`);
   await page.getByRole('button', { name: 'Save' }).click(); // the starter only exists once written
-  await expect(page.getByLabel('unsaved')).toHaveCount(0);
+  await expect(page.getByLabel('changed-edit')).toHaveCount(0);
 
   // Author a scripted mock for the starter operation and leave the edit unsaved.
-  await page.getByRole('button', { name: 'Mock', exact: true }).click();
-  await page.getByText('Say hello').click();
+  await openOp(page, 'get', '/hello');
+  await page.getByLabel('tab-mock').click();
   await page.getByRole('button', { name: 'Scripted', exact: true }).click(); // auto → scripted, saves the starter
   await page.locator('.monaco-editor').first().click();
   await page.keyboard.type('// unsaved draft');
-  await expect(page.getByLabel('unsaved')).toBeVisible();
+  await expect(page.getByLabel('changed-mock')).toBeVisible();
 
-  // Delete the operation on the design canvas and save — the server takes its mock with it.
-  await page.getByRole('button', { name: 'Design', exact: true }).click();
+  // Delete the operation from the outline and save — the server takes its mock with it.
   await page
     .getByLabel('open-op-get-/hello')
     .locator('xpath=following-sibling::div//button[@aria-label="delete-op"]')
     .click();
   await page.getByLabel('confirm-ok').click();
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByLabel('unsaved')).toHaveCount(0);
+  await expect(page.getByLabel('changed-edit')).toHaveCount(0);
 
-  // The endpoint is gone from the Mock list, and so is the draft: leaving asks nothing.
-  await page.getByRole('button', { name: 'Mock', exact: true }).click();
-  await expect(page.getByText('Say hello')).toHaveCount(0);
+  // The endpoint is gone from the outline, and so is the draft: leaving asks nothing.
+  await expect(page.getByLabel('open-op-get-/hello', { exact: true })).toHaveCount(0);
   await page.getByLabel('Back to projects').click();
   await expect(page.getByLabel('confirm-ok')).toHaveCount(0);
   await expect(page.getByLabel('New project', { exact: true })).toBeVisible();
@@ -171,16 +168,15 @@ test('the mock view stops reading once it has an answer', async ({ page }) => {
   await authenticate(page);
   await createProject(page, `Mock idle ${Date.now()}`);
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByLabel('unsaved')).toHaveCount(0);
-
-  await page.getByRole('button', { name: 'Mock', exact: true }).click();
+  await expect(page.getByLabel('changed-edit')).toHaveCount(0);
 
   let reads = 0;
   page.on('request', (r) => {
     if (/^\/api\/projects\/[^/]+\/mock/.test(new URL(r.url()).pathname)) reads += 1;
   });
 
-  await page.getByText('Say hello').click();
+  await openOp(page, 'get', '/hello');
+  await page.getByLabel('tab-mock').click();
   await expect(page.getByText('Auto mock is serving this endpoint')).toBeVisible();
   await page.waitForTimeout(2000);
 
@@ -195,10 +191,10 @@ test('code saved while a code read is in flight survives it', async ({ page }) =
   await createProject(page, `Mock write race ${Date.now()}`);
   await addEndpoint(page, 'get', '/orders');
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByLabel('unsaved')).toHaveCount(0);
+  await expect(page.getByLabel('changed-edit')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Mock', exact: true }).click();
-  await page.getByText('Say hello').click();
+  await openOp(page, 'get', '/hello');
+  await page.getByLabel('tab-mock').click();
   await page.getByRole('button', { name: 'Scripted', exact: true }).click();
   await expect(page.locator('.monaco-editor').first()).toContainText('MockResponse');
 
@@ -212,13 +208,13 @@ test('code saved while a code read is in flight survives it', async ({ page }) =
   });
 
   // Leaving and coming back starts the revisit read; the edit and save land under it.
-  await page.getByTitle('/orders', { exact: true }).click();
-  await page.getByText('Say hello').click();
+  await openOp(page, 'get', '/orders');
+  await openOp(page, 'get', '/hello');
   await page.locator('.monaco-editor').first().click();
   // One atomic insert: per-key typing races the re-renders of the catalog read this test holds open.
   await page.keyboard.insertText('// mine ');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByLabel('unsaved')).toHaveCount(0);
+  await page.getByLabel('mock-save').click();
+  await expect(page.getByLabel('changed-mock')).toHaveCount(0);
 
   await page.waitForTimeout(3000); // past the held read
   await expect(page.locator('.monaco-editor').first()).toContainText('mine');

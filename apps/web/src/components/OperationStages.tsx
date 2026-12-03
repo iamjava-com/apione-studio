@@ -8,7 +8,7 @@ import { useLatestOnly } from '../hooks/useLatestOnly';
  * the picker on the endpoint itself.
  *
  * Stages are server state keyed by `x-apione-id`, not part of the document — so unlike everything
- * else in the design canvas they are not edited into the file and saved. Setting one takes effect
+ * else in the editor they are not edited into the file and saved. Setting one takes effect
  * immediately, which is why the map here is updated optimistically: the round trip would otherwise
  * show the old stage for as long as it takes.
  *
@@ -76,7 +76,7 @@ export function OperationStagesProvider({ projectId, children }: { projectId: st
   return <StagesContext.Provider value={{ stageOf, setStage, loaded }}>{children}</StagesContext.Provider>;
 }
 
-/** Null outside the provider — the Mock and Docs views render no stages. */
+/** Null outside the provider: whoever is not given stages renders none. */
 export function useStages(): StageStore | null {
   return useContext(StagesContext);
 }

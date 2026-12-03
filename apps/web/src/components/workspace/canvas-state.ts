@@ -4,13 +4,15 @@ export type Tool = 'history';
 /** A comparison History should open on instead of its default (e.g. from a save conflict). */
 export type HistoryFocus = { base: number; target: number };
 
-/** Panel sizes of the design canvas, in percent of its width. */
+/** Panel sizes of the workspace canvas, in percent of its width. */
 export const CANVAS = { outlineDefault: 20, outlineMin: 12, toolDefault: 28, toolMin: 16, editorMin: 30 } as const;
 
-/** What the design canvas keeps while it is unmounted. */
+/** The workspace canvas's panel state. */
 export interface CanvasState {
   tool: Tool | null; // null = collapsed
   setTool: (tool: Tool | null) => void;
+  /** Open `tool`, or close it when it is the one open. */
+  toggleTool: (tool: Tool) => void;
   historyFocus: HistoryFocus | null;
   openHistoryAt: (focus: HistoryFocus) => void;
   /** The widths the user last dragged the outline and an open tool to. The layout is rebuilt from
@@ -19,8 +21,8 @@ export interface CanvasState {
 }
 
 /**
- * Held by the workspace rather than the canvas, which unmounts on every mode switch: an open tool
- * and the dragged widths survive a trip to Mock.
+ * Held by the workspace rather than the canvas: the conflict banner in the main pane opens History,
+ * and the canvas remounts once the role is known, which must not reset the dragged widths.
  */
 export function useCanvasState(): CanvasState {
   const [tool, setToolState] = useState<Tool | null>(null);
@@ -34,5 +36,6 @@ export function useCanvasState(): CanvasState {
     setHistoryFocus(focus);
     setToolState('history');
   }, []);
-  return { tool, setTool, historyFocus, openHistoryAt, widthsRef };
+  const toggleTool = useCallback((t: Tool) => setTool(tool === t ? null : t), [tool, setTool]);
+  return { tool, setTool, toggleTool, historyFocus, openHistoryAt, widthsRef };
 }
