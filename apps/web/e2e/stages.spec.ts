@@ -21,6 +21,21 @@ async function projectWithTwoEndpoints(page: import('@playwright/test').Page) {
   return name;
 }
 
+/** Mark one endpoint's stage over the API, as another author would. */
+async function stageOverApi(page: import('@playwright/test').Page, path: string, stage: string) {
+  const projectId = new URL(page.url()).pathname.split('/')[2];
+  const tok = await page.evaluate(() => localStorage.getItem('apione-token'));
+  const headers = { Authorization: `Bearer ${tok}` };
+  const listed = await (await page.request.get(`/api/projects/${projectId}/operations`, { headers })).json();
+  const op = listed.operations.find((o: { path: string }) => o.path === path);
+  const res = await page.request.patch(`/api/projects/${projectId}/operations/${op.opId}/status`, {
+    headers,
+    data: { stage },
+  });
+  expect(res.ok()).toBeTruthy();
+  return { projectId, headers };
+}
+
 test('a stage is set on the endpoint, shows in the outline, and outlives a reload', async ({ page }) => {
   await projectWithTwoEndpoints(page);
 
@@ -65,17 +80,7 @@ test('an endpoint can be staged before it has ever been saved', async ({ page })
 // to ask for it separately or it shows last hour's board forever.
 test('a stage another author set arrives when the selection changes', async ({ page }) => {
   await projectWithTwoEndpoints(page);
-  const projectId = new URL(page.url()).pathname.split('/')[2];
-  const tok = await page.evaluate(() => localStorage.getItem('apione-token'));
-  const headers = { Authorization: `Bearer ${tok}` };
-
-  const listed = await (await page.request.get(`/api/projects/${projectId}/operations`, { headers })).json();
-  const orders = listed.operations.find((o: { path: string }) => o.path === '/orders');
-  const res = await page.request.patch(`/api/projects/${projectId}/operations/${orders.opId}/status`, {
-    headers,
-    data: { stage: 'released' },
-  });
-  expect(res.ok()).toBeTruthy();
+  await stageOverApi(page, '/orders', 'released');
 
   const row = page.getByLabel('open-op-get-/orders');
   await expect(row.locator('[aria-label="stage-design"]')).toBeVisible(); // nothing has asked yet
@@ -141,4 +146,48 @@ test('a stage set while a stage read is in flight survives it', async ({ page })
 
   await page.waitForTimeout(3000); // past the held read
   await expect(dot).toBeVisible();
+});
+
+test('the stage picker sits in the item header on every tab', async ({ page }) => {
+  await projectWithTwoEndpoints(page);
+  await page.getByLabel('open-op-get-/orders').click();
+
+  await page.getByLabel('tab-docs').click();
+  await page.getByLabel('op-stage').selectOption('pending_release');
+  await expect(page.getByLabel('open-op-get-/orders').locator('[aria-label="stage-pending_release"]')).toBeVisible();
+
+  await page.getByLabel('tab-edit').click();
+  await expect(page.getByLabel('op-stage')).toHaveValue('pending_release');
+  await expect(page.getByLabel('op-stage', { exact: true })).toHaveCount(1);
+});
+
+// Stages used to be loaded for editors only.
+test('a viewer sees every endpoint’s stage but cannot change it', async ({ page }) => {
+  const name = await projectWithTwoEndpoints(page);
+  const { projectId, headers } = await stageOverApi(page, '/orders', 'released');
+
+  const viewer = `stv${Date.now()}`;
+  const created = await page.request.post('/api/users', { headers, data: { username: viewer } });
+  expect(created.ok()).toBeTruthy();
+  const { password } = await created.json();
+  const added = await page.request.post(`/api/projects/${projectId}/members`, {
+    headers,
+    data: { username: viewer, role: 'viewer' },
+  });
+  expect(added.ok()).toBeTruthy();
+
+  await page.evaluate(() => localStorage.removeItem('apione-token'));
+  await page.goto('/');
+  await page.getByLabel('auth-username').fill(viewer);
+  await page.getByLabel('auth-password').fill(password);
+  await page.getByLabel('auth-submit').click();
+  await page.getByText(name).click();
+
+  const orders = page.getByLabel('open-op-get-/orders');
+  await expect(orders.locator('[aria-label="stage-released"]')).toBeVisible();
+  await expect(page.getByLabel('open-op-get-/drafts').locator('[aria-label="stage-design"]')).toBeVisible();
+
+  await orders.click();
+  await expect(page.getByLabel('op-stage-label')).toHaveText(msg('stage_released'));
+  await expect(page.getByLabel('op-stage', { exact: true })).toHaveCount(0);
 });

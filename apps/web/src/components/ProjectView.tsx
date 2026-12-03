@@ -235,7 +235,14 @@ export function ProjectView({
           onViewDiff={() => canvas.openHistoryAt({ base: file.version, target: file.conflict ?? file.version })}
         />
       )}
-      {tab !== 'source' && <ItemHeader selection={selection} doc={doc} />}
+      {tab !== 'source' && (
+        // Text mode here means the YAML did not parse: there is no document to mint an id into.
+        <ItemHeader
+          selection={selection}
+          doc={doc}
+          update={canWrite && file.mode === 'doc' ? file.update : undefined}
+        />
+      )}
       <div className="relative min-h-0 flex-1">
         {tab !== 'source' && (
           // Keyed on the tab so switching tabs is itself a way out of a view that crashed.
@@ -293,8 +300,7 @@ export function ProjectView({
     <div className="h-[calc(100%-44px)]">
       {!roleLoaded ? (
         <PaneLoading />
-      ) : canWrite ? (
-        // Stages are shown to editors only for now, so the one read they need is scoped to them.
+      ) : (
         <OperationStagesProvider projectId={project.id}>
           <WorkspaceCanvas
             outline={outline}
@@ -316,8 +322,6 @@ export function ProjectView({
             }
           />
         </OperationStagesProvider>
-      ) : (
-        <WorkspaceCanvas outline={outline} main={main} state={canvas} history={null} />
       )}
 
       <SettingsDialog
