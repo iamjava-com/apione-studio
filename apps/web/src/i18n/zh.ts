@@ -122,6 +122,7 @@ export const zh: Record<keyof TranslationKeys, string> = {
   formatCode: '格式化',
   readOnly: '只读',
   mockAutoActive: '自动 Mock 生效中',
+  mockDiscardToAuto: '放弃未保存的更改，切换到自动 Mock？',
   mockCatalogFailed: '接口列表加载失败。',
   mockSaveFirst: '请先保存：接口保存后才能配置 Mock。',
   mockSave: '保存 Mock',

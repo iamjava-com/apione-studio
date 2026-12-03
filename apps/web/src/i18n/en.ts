@@ -121,6 +121,7 @@ export const en = {
   formatCode: 'Format',
   readOnly: 'Read-only',
   mockAutoActive: 'Auto mock is serving this endpoint',
+  mockDiscardToAuto: 'Discard unsaved changes and switch to the auto mock?',
   mockCatalogFailed: 'The endpoint list could not be loaded.',
   mockSaveFirst: 'Save first: an endpoint has no mock until it is saved.',
   mockSave: 'Save mock',

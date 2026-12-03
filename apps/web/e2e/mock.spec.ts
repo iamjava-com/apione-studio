@@ -221,3 +221,37 @@ test('code saved while a code read is in flight survives it', async ({ page }) =
   await expect(page.locator('.monaco-editor').first()).toContainText('mine');
   await expect(page.getByLabel('mock-conflict')).toHaveCount(0);
 });
+
+// Auto hides the editor with its Save and Reset: a draft kept across the switch is left unsaved with
+// nothing to act on it.
+test('switching to auto over an unsaved draft asks, then drops it', async ({ page }) => {
+  await authenticate(page);
+  await createProject(page, `Mock to auto ${Date.now()}`);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByLabel('changed-edit')).toHaveCount(0);
+
+  await openOp(page, 'get', '/hello');
+  await page.getByLabel('tab-mock').click();
+  await page.getByRole('button', { name: 'Scripted', exact: true }).click();
+  const editor = page.locator('.monaco-editor').first();
+  await expect(editor).toContainText('MockResponse');
+  await editor.click();
+  await page.keyboard.insertText('// unsaved draft');
+  await expect(page.getByLabel('changed-mock')).toBeVisible();
+
+  // Cancelled: still scripted, draft intact.
+  await page.getByRole('button', { name: 'Auto', exact: true }).click();
+  await expect(page.getByRole('dialog').getByText(msg('mockDiscardToAuto'))).toBeVisible();
+  await page.getByLabel('confirm-cancel').click();
+  await expect(editor).toContainText('unsaved draft');
+
+  await page.getByRole('button', { name: 'Auto', exact: true }).click();
+  await page.getByLabel('confirm-ok').click();
+  await expect(page.getByText(msg('mockAutoActive'))).toBeVisible();
+  await expect(page.getByLabel('changed-mock')).toHaveCount(0);
+
+  // The saved code is untouched; only the draft went.
+  await page.getByRole('button', { name: 'Scripted', exact: true }).click();
+  await expect(editor).toContainText('MockResponse');
+  await expect(editor).not.toContainText('unsaved draft');
+});

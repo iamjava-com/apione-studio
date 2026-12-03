@@ -125,6 +125,7 @@ export const ja: Record<keyof TranslationKeys, string> = {
   formatCode: 'フォーマット',
   readOnly: '読み取り専用',
   mockAutoActive: '自動 Mock が有効です',
+  mockDiscardToAuto: '未保存の変更を破棄して、自動 Mock に切り替えますか？',
   mockCatalogFailed: 'エンドポイント一覧を読み込めませんでした。',
   mockSaveFirst: '先に保存してください。保存するまでエンドポイントの Mock は設定できません。',
   mockSave: 'Mock を保存',
