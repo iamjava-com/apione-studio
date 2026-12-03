@@ -1,13 +1,12 @@
 import { useTranslation } from 'react-i18next';
-import { FileCode, Settings } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import type { Tab } from '../../lib/router';
-import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import { TabBar, type TabSpec } from './TabBar';
 
 /**
- * The main pane's top row: the workspace tabs on the left; on the right `save` (the spec's save
- * controls, editors only), the Source toggle (null without it) and Settings.
+ * The main pane's top row: the workspace tabs on the left, the whole-file YAML tab last among them;
+ * on the right `save` (the spec's save controls, editors only) and Settings.
  */
 export function WorkspaceBar({
   tabs,
@@ -18,36 +17,25 @@ export function WorkspaceBar({
   onSettings,
 }: {
   tabs: TabSpec[];
-  /** null while the Source view is open. */
-  tab: Tab | null;
+  tab: Tab;
   onTab: (tab: Tab) => void;
   save: React.ReactNode;
-  source: { active: boolean; onToggle: () => void; onIntent: () => void } | null;
+  /** The whole-file YAML tab; null without it. */
+  source: { onIntent: () => void } | null;
   onSettings: () => void;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border bg-surface px-3">
-      <TabBar tabs={tabs} tab={tab} onTab={onTab} />
+    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border bg-surface px-2">
+      <TabBar
+        tabs={tabs}
+        tab={tab}
+        onTab={onTab}
+        source={source ? { label: t('source'), onIntent: source.onIntent } : undefined}
+      />
       <div className="flex-1" />
       {save}
-      {source && (
-        <button
-          aria-label="source-view"
-          aria-pressed={source.active}
-          onPointerEnter={source.onIntent}
-          onFocus={source.onIntent}
-          onClick={source.onToggle}
-          className={cn(
-            'flex items-center gap-1 rounded px-2.5 py-1 text-[13px] transition-colors',
-            source.active ? 'bg-raised text-text' : 'text-muted hover:text-text',
-          )}
-        >
-          <FileCode size={14} />
-          {t('source')}
-        </button>
-      )}
-      <Button size="sm" variant="ghost" onClick={onSettings}>
+      <Button size="sm" variant="ghost" className="shrink-0" onClick={onSettings}>
         <Settings size={14} className="mr-1" />
         {t('settings')}
       </Button>

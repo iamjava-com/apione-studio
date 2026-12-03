@@ -51,7 +51,7 @@ test('opening history leaves the editor as it was', async ({ page }) => {
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
 
-  await page.getByLabel('source-view').click();
+  await page.getByLabel('tab-source').click();
   await expect(page.locator('.monaco-editor').first()).toBeVisible();
 
   // The outline keeps its width through open and close: the tool panel takes from the editor.

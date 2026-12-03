@@ -70,7 +70,7 @@ test('save writes v1; YAML view, lint chip and history reflect it', async ({ pag
   await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
 
   // Two-way: switching to the YAML view shows the form edit.
-  await page.getByLabel('source-view').click();
+  await page.getByLabel('tab-source').click();
   await expect(page.getByText('My API').first()).toBeVisible();
 
   // Lint is a passive health chip now (not a sidebar tool): silent when the saved spec is valid.
@@ -90,18 +90,14 @@ test('docs, theme toggle, and the ⌘K command palette', async ({ page }) => {
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
 
-  // Docs tab renders Scalar INLINE (no iframe) — assert the edited title shows.
+  // The Docs tab reads the Info entry: the edited title shows.
   await page.getByLabel('tab-docs').click();
-  await expect(page.getByText('My Docs API').first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('heading', { name: /My Docs API/ })).toBeVisible();
 
-  // Theme toggle flips the single source (html[data-theme]); everything follows — including
-  // Scalar, which repaints only if body.dark-mode/.light-mode flips with it.
+  // Theme toggle flips the single source (html[data-theme]) everything follows.
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.locator('body')).toHaveClass(/dark-mode/);
   await page.getByLabel('toggle theme').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.locator('body')).toHaveClass(/light-mode/);
-  await expect(page.locator('body')).not.toHaveClass(/dark-mode/);
 
   // ⌘K command palette: opens, filters to the project, Escape closes.
   await page.keyboard.press('Control+k');

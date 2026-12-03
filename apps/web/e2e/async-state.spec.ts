@@ -40,14 +40,3 @@ test('a conflict’s "view diff" compares against my base, not the previous vers
   await expect(page.getByLabel('compare-base')).toHaveValue('1');
   await expect(page.getByText('v1 → v3')).toBeVisible();
 });
-
-test('a failed docs export shows the empty state', async ({ page }) => {
-  await authenticate(page);
-  await createProject(page, `E2E Docs Fail ${Date.now()}`);
-  await page.route('**/api/projects/*/spec.json*', (route) =>
-    route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }),
-  );
-
-  await page.getByLabel('tab-docs').click();
-  await expect(page.getByText(msg('docsEmptyTitle'))).toBeVisible();
-});

@@ -17,6 +17,7 @@ import { specRoutes } from './routes/spec.js';
 import { mockRoutes } from './routes/mock.js';
 import { mockAdminRoutes } from './routes/mock-admin.js';
 import { docsRoutes } from './routes/docs.js';
+import { helmetOptions } from './csp.js';
 import { operationRoutes } from './routes/operations.js';
 import { TAG } from './routes/schemas.js';
 
@@ -87,41 +88,8 @@ function registerSelfDescription(app: FastifyInstance): void {
   });
 }
 
-/**
- * Baseline security headers for everything the instance serves.
- *
- * The directives are spelled out rather than layered on helmet's defaults, because two of the
- * defaults are wrong here: `upgrade-insecure-requests` breaks a self-hosted instance reached over
- * plain http on a LAN, and a restrictive `connect-src` breaks Scalar's "try it" button, which by
- * design sends the request to whatever server the spec declares.
- *
- * `style-src` needs 'unsafe-inline': Monaco and Scalar both build stylesheets at runtime and
- * support no nonce. Scripts do not — the bundle contains no eval or Function constructor — so the
- * loosening stays with styles, where it costs least.
- *
- * /mock overrides this with something far stricter; see routes/mock.ts.
- */
 function registerSecurityHeaders(app: FastifyInstance): void {
-  app.register(fastifyHelmet, {
-    contentSecurityPolicy: {
-      useDefaults: false,
-      directives: {
-        'default-src': ["'self'"],
-        'script-src': ["'self'"],
-        'style-src': ["'self'", "'unsafe-inline'"],
-        'img-src': ["'self'", 'data:', 'blob:', 'https:'], // a spec may point its logo anywhere
-        'font-src': ["'self'", 'data:'],
-        'worker-src': ["'self'", 'blob:'], // Monaco's language workers
-        'connect-src': ['*', 'data:', 'blob:'], // Scalar "try it" targets the spec's own servers
-        'object-src': ["'none'"],
-        'base-uri': ["'none'"],
-        'frame-ancestors': ["'none'"],
-        'form-action': ["'self'"],
-      },
-    },
-    // Would make the app's own assets require CORP headers for no gain on a single origin.
-    crossOriginEmbedderPolicy: false,
-  });
+  app.register(fastifyHelmet, helmetOptions());
 }
 
 /**

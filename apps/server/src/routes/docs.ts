@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import type { FastifyInstance } from 'fastify';
 import { renderHostedPage, standaloneScript } from '../engines/scalar.js';
+import { ANY_CONNECT, helmetOptions } from '../csp.js';
 import { TAG, anyObject } from './schemas.js';
 
 const require = createRequire(import.meta.url);
@@ -38,6 +39,7 @@ export async function docsRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/',
     {
+      helmet: helmetOptions(ANY_CONNECT),
       schema: {
         tags: [TAG.meta],
         summary: 'This API as a reference page',

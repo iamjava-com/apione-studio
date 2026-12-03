@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Play, WandSparkles } from 'lucide-react';
+import { Play, WandSparkles, X } from 'lucide-react';
 import { token } from '../api';
 import { Button } from './ui/button';
 import { CopyButton } from './ui/CopyButton';
@@ -65,8 +65,10 @@ export function MockDebugPanel({
   basePaths,
   method,
   template,
-  dirty,
+  dirty = false,
   onSaveBeforeRun,
+  title,
+  onClose,
 }: {
   projectId: string;
   /** Base paths from the document's `servers`, in declaration order. The gateway serves an endpoint
@@ -76,9 +78,14 @@ export function MockDebugPanel({
   /** The spec path template of the selected operation, e.g. /users/{id}. */
   template: string | null;
   /** The editor has unsaved edits. Running hits the gateway, which only knows the saved mock —
-   *  so instead of warning about it, Run saves first. */
-  dirty: boolean;
-  onSaveBeforeRun: () => Promise<boolean>;
+   *  so instead of warning about it, Run saves first with `onSaveBeforeRun`. Both are left out
+   *  where nothing is being edited (the Docs tab). */
+  dirty?: boolean;
+  onSaveBeforeRun?: () => Promise<boolean>;
+  /** The header's name for the panel; "Debug" by default. */
+  title?: string;
+  /** Shows a close button in the header. */
+  onClose?: () => void;
 }) {
   const { t } = useTranslation();
   const [path, setPath] = useState('');
@@ -125,7 +132,7 @@ export function MockDebugPanel({
     setError(null);
     setResult(null); // the previous run's output must not read as this one's
     // The gateway can only serve what's on disk, so an unsaved edit has to land first.
-    if (dirty && !(await onSaveBeforeRun())) {
+    if (dirty && !(await onSaveBeforeRun?.())) {
       setRunning(false);
       return;
     }
@@ -168,12 +175,17 @@ export function MockDebugPanel({
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3 text-[13px] text-muted">
-        <span>{t('mockDebug')}</span>
+        <span>{title ?? t('mockDebug')}</span>
         <div className="flex-1" />
         <Button size="sm" disabled={!method} busy={running} onClick={() => void run()}>
           {!running && <Play size={13} />}
           {dirty ? t('mockSaveAndRun') : t('mockRun')}
         </Button>
+        {onClose && (
+          <button aria-label="close-try" className="text-faint hover:text-text" onClick={onClose}>
+            <X size={14} />
+          </button>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto p-3">

@@ -12,9 +12,9 @@ A pure OpenAPI studio: design, docs, mock, collaboration.
 
 ## Buy the engine, build the shell
 
-- mock = built-in auto + QuickJS-WASM sandbox (scripted); docs = Scalar; parse/bundle/lint = @redocly/openapi-core; Swagger 2→3 = swagger2openapi; breaking changes = oasdiff (out-of-process binary, degrades gracefully when absent).
+- mock = built-in auto + QuickJS-WASM sandbox (scripted); docs for outsiders (offline HTML export, `/docs`) = Scalar, while the in-app Docs tab is ours; parse/bundle/lint = @redocly/openapi-core; Swagger 2→3 = swagger2openapi; breaking changes = oasdiff (out-of-process binary, degrades gracefully when absent).
 - Every engine hides behind an adapter, out of process where possible. **Do not reimplement** any of them.
-- Editor: Monaco as the fallback. Only the endpoint and schema forms are ours, and they need not cover all of OpenAPI.
+- Editor: Monaco as the fallback. Only the endpoint and schema forms, and their read-only Docs tab, are ours; they need not cover all of OpenAPI — what the Docs tab does not draw it shows as YAML.
 
 ## Non-goals
 

@@ -42,7 +42,7 @@ export function FormView({
   if (!file.loaded) return null; // loading (or switching files) — no stale form, no flash
   // Only ever after the YAML view was left holding text that does not parse: the mode stays text.
   if (file.mode !== 'doc') {
-    return <div className="p-4 text-[14px] text-muted">{t('formUnavailable')}</div>;
+    return <div className="p-4 text-[14px] text-muted">{t('yamlUnparsable')}</div>;
   }
   const doc = file.doc;
   if (!doc) return null;

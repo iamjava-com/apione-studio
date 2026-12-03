@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { navigate, routes, type Selection, type Tab } from '../lib/router';
 import type { SpecFile } from './useSpecFile';
 
@@ -43,13 +43,6 @@ export function useWorkspaceTab({
         : defaultTab;
   const setTab = (next: Tab) => navigate(routes.project(projectId, selection, next));
 
-  // Where leaving Source returns to.
-  const lastItemTab = useRef<Tab | null>(null);
-  useEffect(() => {
-    if (tab !== 'source') lastItemTab.current = requestedTab;
-  }, [tab, requestedTab]);
-  const toggleSource = () => setTab(tab === 'source' ? (lastItemTab.current ?? defaultTab) : 'source');
-
   useEffect(() => {
     if (legacy) navigate(routes.project(projectId, selection, requestedTab), { replace: true });
   }, [legacy, projectId, selection, requestedTab]);
@@ -72,7 +65,6 @@ export function useWorkspaceTab({
     roleTabs,
     itemHas,
     setTab,
-    toggleSource,
     /** Source has been opened once: its editor stays mounted from then on. */
     sourceOpened,
   };

@@ -19,7 +19,7 @@ const ThemeContext = createContext<{ theme: Theme; toggle: () => void }>({
 });
 
 /** Single source of truth for theme — drives CSS vars (html[data-theme]) and is
- *  read by every third-party surface adapter (Scalar, Monaco, react-flow). */
+ *  read by the third-party surfaces that paint themselves (Monaco). */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
   const [explicit, setExplicit] = useState<boolean>(() => {

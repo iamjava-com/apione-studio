@@ -7,17 +7,17 @@ test('a malformed document does not take the workspace shell with it', async ({ 
 
   // Shapes an import or a hand-edit can produce: fields the form walks expecting objects and
   // arrays, holding strings instead.
-  await page.getByLabel('source-view').click();
+  await page.getByLabel('tab-source').click();
   await page.locator('.monaco-editor').first().click();
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type(
     'openapi: 3.1.0\ninfo:\n  title: T\n  version: "1"\npaths:\n  /x:\n    get:\n      parameters: oops\n      responses: nope\n',
   );
-  await page.getByLabel('source-view').click();
+  await page.getByLabel('tab-edit').click();
 
   // The form is expected to cope; the boundary around it is there for whatever it does not. Either
   // way the shell survives, so the YAML view is still reachable to fix the file in.
-  await expect(page.getByLabel('source-view')).toBeVisible();
-  await page.getByLabel('source-view').click();
+  await expect(page.getByLabel('tab-source')).toBeVisible();
+  await page.getByLabel('tab-source').click();
   await expect(page.locator('.monaco-editor').first()).toBeVisible();
 });
