@@ -6,26 +6,13 @@ import { useConfirm } from '../ConfirmProvider';
 import type { Selection } from '../../lib/router';
 import { MethodBadge } from '../ui/method-badge';
 import { cloneNode } from '../../lib/clone';
+import { referrersOf } from '../../lib/schema-referrers';
 
 type Doc = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-
-type Referrer = { kind: 'op'; method: string; path: string; summary?: string } | { kind: 'schema'; name: string };
 
 /** How many referrers the delete confirm lists before it says "and N more" — a schema everything
  *  points at would otherwise push the buttons off the dialog. */
 const REFERRER_CAP = 20;
-
-/** Who points at `name`: the operations and schemas whose `$ref` reaches it. */
-function referrersOf(doc: Doc | null, graph: GraphResult | null, name: string): Referrer[] {
-  const labelById = new Map(graph?.nodes.map((n) => [n.id, n.label] as const));
-  return (graph?.edges ?? [])
-    .filter((e) => e.to === `schema:${name}`)
-    .map((e): Referrer => {
-      if (e.from.startsWith('schema:')) return { kind: 'schema', name: e.from.slice(7) };
-      const [method = '', path = ''] = (labelById.get(e.from) ?? '').split(' '); // node label is "METHOD /path"
-      return { kind: 'op', method, path, summary: doc?.paths?.[path]?.[method.toLowerCase()]?.summary };
-    });
-}
 
 /**
  * What the outline does to schemas: add, reorder, duplicate, delete. Deleting one that is still

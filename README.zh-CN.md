@@ -22,7 +22,7 @@
 
 - **设计** —— 实时同步的表单<=>YAML 编辑器。5000 个接口时，大纲的浏览和拖动排序依然流畅。
 - **Mock** —— 基于接口 schema 自动 Mock，也可通过沙箱执行自行编写的 JavaScript 代码。
-- **文档** —— 采用 [Scalar](https://github.com/scalar/scalar) 渲染。
+- **文档** —— 每个接口就地阅读，并可直接请求它的 Mock；离线 HTML 导出采用 [Scalar](https://github.com/scalar/scalar) 渲染。
 - **版本管理** —— 保存自带版本号和操作者，可 diff，可还原。
 - **协作** —— 多项目，多角色，冲突提示。
 - **界面语言** —— 支持 English、简体中文、日本語等多种语言。

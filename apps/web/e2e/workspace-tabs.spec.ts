@@ -25,19 +25,18 @@ test('the open tab follows the selection, and an item without it shows Edit', as
   await expect(page.getByLabel('tab-mock')).toHaveAttribute('aria-selected', 'true');
 });
 
-// Source is the whole file; leaving it goes back to the tab it was opened from.
-test('Source opens the whole file and returns to the tab it came from', async ({ page }) => {
+// YAML is the whole file, not a view of the selected item: while it is open no item tab is.
+test('the YAML tab opens the whole file, and any other tab leaves it', async ({ page }) => {
   await authenticate(page);
   await createProject(page, `Source ${Date.now()}`);
   await page.getByLabel('Title').fill('Through the source');
   await page.getByLabel('Title').press('Tab');
-  await page.getByLabel('tab-docs').click();
 
-  await page.getByLabel('source-view').click();
+  await page.getByLabel('tab-source').click();
   await expect(page.locator('.monaco-editor').first()).toContainText('Through the source');
-  await expect(page.getByLabel('tab-docs')).toHaveAttribute('aria-selected', 'false');
-  await page.getByLabel('source-view').click();
-  await expect(page.getByLabel('tab-docs')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByLabel('tab-edit')).toHaveAttribute('aria-selected', 'false');
+  await page.getByLabel('tab-docs').click();
+  await expect(page.getByRole('heading', { name: /Through the source/ })).toBeVisible();
 });
 
 // 1.x linked each view as its own path; those links still open the same view.
@@ -82,11 +81,14 @@ test('unsaved edits mark their tab and, in that tab, their rows', async ({ page 
   await expect(helloRow.getByLabel('mock-draft')).toBeVisible();
   await expect(ordersRow.getByLabel('item-changed')).toHaveCount(0);
 
+  // The Mock tab saves mock code only: the spec's Save is not offered there to be mistaken for it.
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+
   // Saving the spec clears its marks; the mock draft is still there to save on its own.
+  await page.getByLabel('tab-edit').click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText(msg('saved', { version: 2 }))).toBeVisible();
   await expect(page.getByLabel('changed-edit')).toHaveCount(0);
-  await page.getByLabel('tab-edit').click();
   await expect(page.getByLabel('item-changed')).toHaveCount(0);
   await expect(page.getByLabel('changed-mock')).toBeVisible();
 });
@@ -143,4 +145,48 @@ test('an edit undone by hand clears the marks and the Save button; a reorder doe
   );
   await expect(page.getByLabel('changed-edit')).toBeVisible();
   await expect(page.getByLabel('item-changed')).toHaveCount(0);
+});
+
+// YAML is judged by what it says, as the form is: a comment changes nothing the save would write
+// (canonical form drops it), so no tab calls it unsaved. A real change marks its row in every spec
+// tab. YAML that does not parse keeps Reset in reach.
+test('YAML edits count by content in every spec tab, and broken YAML keeps Reset', async ({ page }) => {
+  await authenticate(page);
+  await createProject(page, `Yaml marks ${Date.now()}`);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
+  const helloRow = page.getByLabel('path-/hello');
+  const editor = page.locator('.monaco-editor').first();
+
+  await page.getByLabel('tab-source').click();
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('\n# just a note');
+  await expect(page.getByLabel('changed-edit')).toHaveCount(0);
+  await page.getByLabel('tab-edit').click();
+  await expect(page.getByLabel('changed-edit')).toHaveCount(0);
+
+  await page.getByLabel('tab-source').click();
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+F');
+  await page.keyboard.type('Say hello');
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('Say hi');
+  await expect(helloRow.getByLabel('item-changed')).toBeVisible();
+  // Typing on: the marks hold while the keystrokes wait for their parse, rather than blink.
+  // A burst: after the first key, each waits for typing to pause (200 ms) before it is parsed.
+  await page.keyboard.type('!!!', { delay: 40 });
+  await page.waitForTimeout(60);
+  expect(await helloRow.getByLabel('item-changed').count()).toBe(1);
+  expect(await page.getByLabel('changed-edit').count()).toBe(1);
+  await page.getByLabel('tab-docs').click();
+  await expect(helloRow.getByLabel('item-changed')).toBeVisible();
+
+  await page.getByLabel('tab-source').click();
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('\nbroken: [');
+  await page.waitForTimeout(500);
+  await expect(page.getByLabel('changed-edit')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reset' })).toBeVisible();
 });

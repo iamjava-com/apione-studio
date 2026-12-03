@@ -201,6 +201,8 @@ export function MockView({
                     // which is how read-only mode ends up feeling broken rather than disabled.
                     domReadOnly: readOnly,
                     minimap: { enabled: false },
+                    // As in the YAML view: CJK punctuation in comments would flag almost every line.
+                    unicodeHighlight: { ambiguousCharacters: false },
                     fontSize: 13,
                     tabSize: 2,
                     fontFamily: EDITOR_FONT,

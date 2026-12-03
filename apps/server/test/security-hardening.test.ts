@@ -32,6 +32,17 @@ test('the app answers with a content security policy and the sniffing guards', a
   assert.equal(r.headers['x-content-type-options'], 'nosniff');
 });
 
+// The app talks to its own origin only. The /docs reference page runs Scalar, whose "try it" calls
+// whatever server the spec declares, so it alone may connect anywhere.
+test('only the /docs reference page may connect anywhere', async () => {
+  const connectSrc = (csp: unknown) => /connect-src ([^;]*)/.exec(String(csp))?.[1] ?? '';
+  const appCsp = (await app.inject({ url: '/api/auth/status' })).headers['content-security-policy'];
+  assert.equal(connectSrc(appCsp), "'self' data: blob:");
+  const docsCsp = (await app.inject({ url: '/docs/' })).headers['content-security-policy'];
+  assert.match(connectSrc(docsCsp), /^\* /);
+  assert.match(String(docsCsp), /script-src 'self'/, 'the rest of the policy still applies there');
+});
+
 test('an API token cannot mint a credential, by any of the routes that make one', async () => {
   // Each of these hands back or sets a password, and a password buys a session — which may do the
   // two things a token may not. Blocking only the obvious one leaves the others as a way around.

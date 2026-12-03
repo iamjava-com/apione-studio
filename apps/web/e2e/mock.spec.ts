@@ -111,9 +111,10 @@ test('a declared server’s base path moves the mock address, and the docs follo
   // (What the gateway serves — 200 behind the declared prefix, 404 off it — is covered by
   // apps/server/test/mock.test.ts; here only the panel and the docs are under test.)
 
-  // The docs' Mock server has to move with it, or every "Send" in there is a 404.
+  // The Docs tab's request panel has to move with it, or every request from there is a 404.
   await page.getByLabel('tab-docs').click();
-  await expect(page.getByText(`/mock/${projectId}/v1`).first()).toBeVisible({ timeout: 15000 });
+  await page.getByRole('button', { name: msg('docsTry') }).click();
+  await expect(urls.first()).toContainText(`/mock/${projectId}/v1/hello`);
 
   // A second server at the root is a declaration too: it puts the bare address back, listed in the
   // order the two were written.

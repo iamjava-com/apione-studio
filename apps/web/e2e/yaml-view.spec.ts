@@ -26,12 +26,11 @@ test('a burst of typing in the YAML view loses nothing and keeps the cursor', as
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(page.getByLabel('Title')).toHaveValue('Big', { timeout: 15000 });
 
-  await page.getByLabel('source-view').click();
+  await page.getByLabel('tab-source').click();
   const editor = page.locator('.monaco-editor').first();
   await expect(editor).toBeVisible();
-  // Reveal puts the cursor on the `/things/0:` key; two lines down is its summary.
+  // Reveal puts the cursor on the `get:` key; the next line is its summary.
   await page.getByLabel('open-op-get-/things/0').click();
-  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('End');
   const burst = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -65,7 +64,7 @@ test('a restore while the YAML view is open updates the text', async ({ page }) 
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(msg('saved', { version: 2 }))).toBeVisible();
 
-  await page.getByLabel('source-view').click();
+  await page.getByLabel('tab-source').click();
   await expect(page.locator('.monaco-editor').first()).toContainText('Second Draft');
 
   await page.getByLabel('tool-history').click();
@@ -73,4 +72,50 @@ test('a restore while the YAML view is open updates the text', async ({ page }) 
   await page.getByRole('button', { name: msg('restoreTo', { v: 1 }) }).click();
   await page.getByLabel('confirm-ok').click();
   await expect(page.locator('.monaco-editor').first()).not.toContainText('Second Draft');
+});
+
+// The YAML tab shows the selected item: on first open (its editor loads only then), and as the
+// selection changes — Info included, and an operation at its method rather than its path.
+test('the YAML tab opens at the selected item and follows the outline', async ({ page }) => {
+  await authenticate(page);
+  await page.getByLabel('New project', { exact: true }).click();
+  await page.getByLabel('import-new-file').setInputFiles({
+    name: 'big.yaml',
+    mimeType: 'application/yaml',
+    buffer: Buffer.from(bigSpec(60)),
+  });
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByLabel('Title')).toHaveValue('Big', { timeout: 15000 });
+
+  // Picked before the YAML editor exists: opening it lands there, far from the top.
+  await page.getByLabel('outline-filter').fill('things/45');
+  await page.getByLabel('open-op-get-/things/45', { exact: true }).click();
+  await page.getByLabel('outline-filter').fill('');
+  await page.getByLabel('tab-source').click();
+  const editor = page.locator('.monaco-editor').first();
+  await expect(editor).toContainText('Thing 45');
+  await expect(editor).not.toContainText('info:');
+
+  await page.getByRole('button', { name: 'Info' }).click();
+  await expect(editor).toContainText('info:');
+
+  // Scrolled away, picking the same item again brings it back.
+  await editor.locator('.view-lines').hover();
+  for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 400);
+  await expect(editor).not.toContainText('info:');
+  await page.getByRole('button', { name: 'Info' }).click();
+  await expect(editor).toContainText('info:');
+
+  // Picked in another tab while the editor is hidden, after an edit there that pushed it far down
+  // the text: coming back lands on it in the rewritten text, not where it used to be.
+  await page.getByLabel('tab-edit').click();
+  await page.getByRole('button', { name: 'Info' }).click();
+  await page
+    .getByLabel(msg('fDescription'), { exact: true })
+    .fill(Array.from({ length: 300 }, (_, i) => `note ${i}`).join('\n'));
+  await page.getByLabel(msg('fDescription'), { exact: true }).press('Tab');
+  await page.getByLabel('outline-filter').fill('things/50');
+  await page.getByLabel('open-op-get-/things/50', { exact: true }).click();
+  await page.getByLabel('tab-source').click();
+  await expect(editor).toContainText('Thing 50');
 });

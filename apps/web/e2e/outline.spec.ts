@@ -314,7 +314,7 @@ test('a drop moves the dragged path only, leaving the rest of the file in place'
     .locator('xpath=preceding-sibling::button[@aria-label="drag-handle"]');
   await drag(page, handle, page.getByLabel('open-op-get-/b'));
 
-  await page.getByLabel('source-view').click();
+  await page.getByLabel('tab-source').click();
   // /a never moved: it keeps the first slot it had in the file, above the two that were dragged.
   await expect
     .poll(async () =>

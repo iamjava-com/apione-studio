@@ -161,9 +161,81 @@ html[data-theme='light'] {
     background: var(--color-faint); /* brighter when hovering the thumb itself */
     background-clip: content-box;
   }
-  /* ⌘K belongs to our command palette app-wide (see CommandPalette), so Scalar's
-     docs-search hotkey is pre-empted — hide its now-dead ⌘K hint to not mislead. */
-  .scalar-docs [role='search'] span:has(kbd) {
-    display: none;
+}
+
+/* Rendered descriptions (docs/Prose). Tailwind resets every element, so the Markdown gets back
+   just enough structure to read: paragraphs, lists, code, quotes and tables. */
+@layer components {
+  .markdown > * + * {
+    margin-top: 0.75em;
+  }
+  .markdown li + li {
+    margin-top: 0.25em;
+  }
+  .markdown :is(h1, h2, h3, h4, h5, h6):not(:first-child) {
+    margin-top: 1.25em;
+  }
+  .markdown h1 {
+    font-size: 18px;
+  }
+  .markdown h2 {
+    font-size: 16px;
+  }
+  .markdown h3 {
+    font-size: 15px;
+  }
+  .markdown ul {
+    list-style: disc;
+    padding-left: 1.25em;
+  }
+  .markdown ol {
+    list-style: decimal;
+    padding-left: 1.25em;
+  }
+  .markdown a {
+    color: var(--color-brand);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .markdown strong {
+    color: var(--color-text);
+    font-weight: 600;
+  }
+  .markdown :is(h1, h2, h3, h4, h5, h6) {
+    color: var(--color-text);
+    font-weight: 600;
+  }
+  .markdown code {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    padding: 0 0.25em;
+    border-radius: 3px;
+    background: var(--color-raised);
+  }
+  .markdown pre {
+    overflow: auto;
+    padding: 0.5em;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+  }
+  .markdown pre code {
+    padding: 0;
+    background: none;
+  }
+  .markdown blockquote {
+    padding-left: 0.75em;
+    border-left: 2px solid var(--color-border);
+    color: var(--color-muted);
+  }
+  .markdown th {
+    background: var(--color-raised);
+    font-weight: 600;
+  }
+  .markdown table {
+    border-collapse: collapse;
+  }
+  .markdown :is(th, td) {
+    padding: 0.2em 0.5em;
+    border: 1px solid var(--color-border);
   }
 }

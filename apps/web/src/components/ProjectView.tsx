@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, type Permission, type Project } from '../api';
 import { useSpecFile } from '../hooks/useSpecFile';
@@ -13,6 +13,7 @@ import { OperationStagesProvider } from './OperationStages';
 import { SettingsDialog } from './SettingsDialog';
 import { OutlinePanel } from './OutlinePanel';
 import { FormView } from './FormView';
+import { DocsView } from './docs/DocsView';
 import { PendingEditsProvider } from './form/PendingEdits';
 import { OP_ID_KEY } from './form/constants';
 import { navigate, parseWorkspace, routes, useLocation, type Selection, type Tab } from '../lib/router';
@@ -25,6 +26,8 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { PaneLoading } from './ui/pane-loading';
 import { EditorPlaceholder } from './ui/editor-placeholder';
 import { lazyView } from '../lib/lazy-view';
+// Type only: erased, so the editor's chunk still loads on first use.
+import type { YamlViewHandle } from './YamlView';
 import { WorkspaceCanvas } from './workspace/WorkspaceCanvas';
 import { useCanvasState } from './workspace/canvas-state';
 import { SaveControls } from './workspace/SaveControls';
@@ -34,10 +37,8 @@ import type { TabSpec } from './workspace/TabBar';
 import { WorkspaceBar } from './workspace/WorkspaceBar';
 import { MockBadge, UnsavedDot } from './workspace/RowMarks';
 
-// Each pulls a heavy engine — Scalar its own renderer, Mock and the YAML source Monaco — and none
-// is on the path to the project someone just opened. Pointing at the Source button starts the
-// YAML fetch, so the click that follows rarely waits for the chunk.
-const ScalarDocs = lazyView(() => import('./ScalarDocs').then((m) => ({ default: m.ScalarDocs })));
+// Both pull Monaco, which is not on the path to the project someone just opened. Pointing at the
+// YAML tab starts its fetch, so the click that follows rarely waits for the chunk.
 const MockView = lazyView(() => import('./MockView').then((m) => ({ default: m.MockView })));
 const loadYamlView = () => import('./YamlView');
 const YamlView = lazyView(() => loadYamlView().then((m) => ({ default: m.YamlView })));
@@ -61,8 +62,6 @@ export function ProjectView({
   // URL is the source of truth for which item is selected and which of its tabs is open.
   const { sel: selection, tab: requestedTab, legacy } = useMemo(() => parseWorkspace(loc), [loc]);
   const [activePath, setActivePath] = useState('openapi.yaml');
-  // Bumped on every server-side write; Scalar takes the spec at mount only, so remount it.
-  const [specRev, setSpecRev] = useState(0);
   const canvas = useCanvasState();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pendingEdits, setPendingEdits] = useState(0);
@@ -83,14 +82,9 @@ export function ProjectView({
   } = useProjectData(project.id);
   const mockDirty = Object.keys(mockDrafts).length > 0;
 
-  const onSaved = () => {
-    refresh();
-    setSpecRev((k) => k + 1);
-  };
-
   // The one live spec file, shared by the outline and every tab.
-  const file = useSpecFile(project.id, activePath, onSaved, project.name);
-  const liveDoc = useWorkspaceDoc(file);
+  const file = useSpecFile(project.id, activePath, refresh, project.name);
+  const { doc: liveDoc, state: liveDocState } = useWorkspaceDoc(file);
 
   useRevisit(file.sync);
 
@@ -108,7 +102,7 @@ export function ProjectView({
   // cannot save is shown the spec as it is, which is empty.
   const doc = !canWrite && file.isNew ? EMPTY_DOC : liveDoc;
 
-  const { tab, roleTabs, itemHas, setTab, toggleSource, sourceOpened } = useWorkspaceTab({
+  const { tab, roleTabs, itemHas, setTab, sourceOpened } = useWorkspaceTab({
     projectId: project.id,
     selection,
     requestedTab,
@@ -118,13 +112,14 @@ export function ProjectView({
     file,
   });
 
-  // What is unsaved, and where it is saved: spec edits with the top bar's Save, mock code in the
-  // Mock tab. Each tab carries a dot for its kind anywhere in the project; the outline marks the
-  // rows only while that tab is open.
-  const unsaved = useUnsavedItems(liveDoc, file.saved, canWrite && file.dirty && tab !== 'source');
-  // `file.dirty` means edited since the last save; edits undone by hand leave nothing to save.
-  // Until the saved text is parsed, assume there is.
-  const changed = file.dirty && (unsaved === null || anyUnsaved(unsaved));
+  // What is unsaved, and where it is saved: spec edits with the top bar's Save (Docs, Edit and YAML
+  // all show the spec), mock code in the Mock tab. The Edit and Mock tabs carry a dot for their kind
+  // anywhere in the project; the outline marks spec rows outside the Mock tab, mock rows inside it.
+  const unsaved = useUnsavedItems(liveDocState === 'current' ? liveDoc : undefined, file.saved, canWrite && file.dirty);
+  // `file.dirty` means edited since the last save; edits undone by hand leave nothing to save. Until
+  // both sides are parsed — or while the YAML does not parse — assume there is: Reset has to stay
+  // in reach of a broken file.
+  const changed = file.dirty && (liveDocState === 'failed' || unsaved === null || anyUnsaved(unsaved));
   const selOpId: string | undefined =
     selection.kind === 'op' ? liveDoc?.paths?.[selection.path]?.[selection.method]?.[OP_ID_KEY] : undefined;
   const label: Record<Tab, string> = { docs: t('docs'), edit: t('edit'), mock: t('mock'), source: t('source') };
@@ -133,14 +128,15 @@ export function ProjectView({
 
   // Outline → main pane: focus an item, reflected in the URL. Picking a concrete item is a
   // navigation the user expects Back to undo, so push; an info reset (file switch, deselect) is
-  // bookkeeping, so replace to keep history clean. For op/schema also fire a reveal event so the
-  // YAML source jumps to that key.
+  // bookkeeping, so replace to keep history clean.
+  // In the YAML tab a pick also scrolls the text to the item — every pick, the current item again too.
+  const yamlRef = useRef<YamlViewHandle>(null);
   const select = useCallback(
     (sel: Selection) => {
       navigate(routes.project(project.id, sel, requestedTab), { replace: sel.kind === 'info' });
-      if (sel.kind !== 'info') window.dispatchEvent(new CustomEvent('apione-reveal', { detail: sel }));
+      if (tab === 'source') yamlRef.current?.reveal(sel);
     },
-    [project.id, requestedTab],
+    [project.id, requestedTab, tab],
   );
   useSpecSearchCommands(doc, select);
 
@@ -176,7 +172,7 @@ export function ProjectView({
           op: (op: Op) =>
             op.opId && <MockBadge dirty={op.opId in mockDrafts} scripted={mockModeById.get(op.opId) === 'scripted'} />,
         }
-      : tab === 'edit' && unsaved
+      : unsaved
         ? {
             op: (op: Op) => unsaved.ops.has(opKey(op)) && <UnsavedDot label="item-changed" />,
             schema: (name: string) => unsaved.schemas.has(name) && <UnsavedDot label="item-changed" />,
@@ -204,7 +200,7 @@ export function ProjectView({
     <>
       <WorkspaceBar
         tabs={tabs}
-        tab={tab === 'source' ? null : tab}
+        tab={tab}
         onTab={setTab}
         save={
           canWrite && (
@@ -213,6 +209,7 @@ export function ProjectView({
               changed={changed}
               lint={lint}
               pendingEdits={pendingEdits}
+              actions={tab !== 'mock'}
               history={
                 canReadHistory
                   ? {
@@ -224,15 +221,7 @@ export function ProjectView({
             />
           )
         }
-        source={
-          canWrite
-            ? {
-                active: tab === 'source',
-                onToggle: toggleSource,
-                onIntent: () => void loadYamlView(),
-              }
-            : null
-        }
+        source={canWrite ? { onIntent: () => void loadYamlView() } : null}
         onSettings={() => setSettingsOpen(true)}
       />
       {fileAct.error && (
@@ -259,11 +248,13 @@ export function ProjectView({
               ) : (
                 <PaneLoading />
               ))}
-            {tab === 'docs' && (
-              <Suspense fallback={<PaneLoading />}>
-                <ScalarDocs key={specRev} projectId={project.id} />
-              </Suspense>
-            )}
+            {tab === 'docs' &&
+              // Text mode outside the YAML tab means the YAML did not parse: the doc is stale.
+              (file.mode === 'text' ? (
+                <p className="p-4 text-[14px] text-muted">{t('yamlUnparsable')}</p>
+              ) : (
+                <DocsView doc={doc} selection={selection} onSelect={select} projectId={project.id} graph={graph} />
+              ))}
             {tab === 'mock' && (
               <Suspense fallback={<PaneLoading />}>
                 <MockView
@@ -289,7 +280,7 @@ export function ProjectView({
           <div className={cn('h-full', tab !== 'source' && 'hidden')}>
             <ErrorBoundary>
               <Suspense fallback={<EditorPlaceholder />}>
-                <YamlView file={file} />
+                <YamlView ref={yamlRef} file={file} selection={selection} active={tab === 'source'} />
               </Suspense>
             </ErrorBoundary>
           </div>
@@ -318,7 +309,7 @@ export function ProjectView({
                     editorVersion: file.version,
                     onRestored: () => {
                       file.load();
-                      onSaved(); // a restore rewrites the document, mocks included
+                      refresh(); // a restore rewrites the document, mocks included
                     },
                   }
                 : null
@@ -341,7 +332,7 @@ export function ProjectView({
           setActivePath('openapi.yaml');
           select({ kind: 'info' });
           file.load();
-          onSaved();
+          refresh();
         }}
         onRenamed={onProjectChanged}
         onDeleted={onExit}
