@@ -182,7 +182,8 @@ export function useMockCode({
     setDrafts((d) => dropDraft(d, key));
   };
 
-  const applyMode = async (key: string, next: MockMode) => {
+  /** True once the server has the new mode. */
+  const applyMode = async (key: string, next: MockMode): Promise<boolean> => {
     // Switching to scripted with nothing written would leave the endpoint claiming "custom" while
     // still falling through to auto. Save the starter so the choice takes effect immediately —
     // and so the editor opens clean, rather than pre-dirtied by a template the user never typed.
@@ -192,23 +193,29 @@ export function useMockCode({
         setSaved((s) => ({ ...s, [key]: { content: res.content, version: res.version } }));
       } catch (e) {
         report(e);
-        return;
+        return false;
       }
     }
     try {
       await api.setMockMode(projectId, key, next);
     } catch (e) {
       report(e);
-      return;
+      return false;
     }
     reloadCatalog();
+    return true;
   };
 
+  // Auto hides the editor and its Save and Reset, so a draft carried over would sit there unsaved
+  // with no way to act on it short of switching back.
   const changeMode = async (next: MockMode) => {
     if (!key || switching) return;
+    const discarding = next === 'auto' && drafts[key] !== undefined;
+    if (discarding && !(await confirm({ message: t('mockDiscardToAuto'), confirmLabel: t('discard'), danger: true })))
+      return;
     setSwitching(next);
     try {
-      await applyMode(key, next);
+      if ((await applyMode(key, next)) && discarding) setDrafts((d) => dropDraft(d, key));
     } finally {
       setSwitching(null);
     }
