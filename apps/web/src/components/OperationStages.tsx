@@ -4,16 +4,15 @@ import { useRevisit } from '../hooks/useRevisit';
 import { useLatestOnly } from '../hooks/useLatestOnly';
 
 /**
- * Every endpoint's workflow stage, for the two places that show it: a dot on each outline row and
- * the picker on the endpoint itself.
+ * Every endpoint's workflow stage, for everyone who can read the spec: a dot on each outline row and
+ * the stage in the item header.
  *
  * Stages are server state keyed by `x-apione-id`, not part of the document — so unlike everything
  * else in the editor they are not edited into the file and saved. Setting one takes effect
  * immediately, which is why the map here is updated optimistically: the round trip would otherwise
  * show the old stage for as long as it takes.
  *
- * An endpoint typed into the outline and not yet saved has no id at all. There is nothing to key a
- * stage to until a save mints one, so it reads as the default and the picker is disabled.
+ * An endpoint typed into the outline and not yet saved has no id at all, so it reads as the default.
  */
 interface StageStore {
   stageOf: (opId: string | undefined) => Stage;

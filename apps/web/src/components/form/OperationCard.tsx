@@ -5,7 +5,6 @@ import { CommitInput } from './CommitInput';
 import { ParametersEditor } from './ParametersEditor';
 import { RequestBodyEditor } from './RequestBodyEditor';
 import { ResponsesEditor } from './ResponsesEditor';
-import { StagePicker } from './StagePicker';
 import { insertAfterKey } from './reorder';
 import { selectCls, sectionLabelCls, textareaCls, HTTP_METHODS } from './constants';
 import { anchorId } from '../../lib/utils';
@@ -120,7 +119,6 @@ export function OperationCard({
           value={p}
           onCommit={(np) => moveOp(m, np)}
         />
-        <StagePicker p={p} m={m} op={op} update={update} />
         <label className="flex shrink-0 items-center gap-1.5 text-[12px] text-muted">
           <input type="checkbox" checked={!!op.deprecated} onChange={(e) => setDeprecated(e.target.checked)} />
           {t('deprecated')}
