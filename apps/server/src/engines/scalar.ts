@@ -42,8 +42,6 @@ const embedJson = (value: unknown): string => JSON.stringify(value).replace(/</g
  * Everything that reaches out of the page, off. A copy handed to someone outside the team must
  * not phone home when they open it, and must work with no network at all:
  *
- * - `withDefaultFonts` pulls webfonts from fonts.scalar.com. Left on, opening the file tells a
- *   third party that someone somewhere is reading this API — and offline it renders unstyled.
  * - `agent` and `mcp` reach an AI service; `showDeveloperTools` is not this audience's.
  * - The client and Test Request send live requests. From `file://` the origin is `null`, so CORS
  *   refuses them before they leave; the recipient is usually nowhere near the API anyway; and
@@ -55,7 +53,6 @@ const embedJson = (value: unknown): string => JSON.stringify(value).replace(/</g
  *   does the same but is deprecated upstream.)
  */
 const CONFIG = {
-  withDefaultFonts: false,
   documentDownloadType: 'none',
   agent: { disabled: true },
   mcp: { disabled: true },
@@ -63,10 +60,6 @@ const CONFIG = {
   hideTestRequestButton: true,
   hideClientButton: true,
 };
-
-/** Latin first, then CJK system faces, matching the app's own stack — no bytes, no requests. */
-const FONT_STACK =
-  "'Hanken Grotesk Variable', ui-sans-serif, system-ui, 'PingFang SC', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif";
 
 /**
  * One HTML file that renders the spec with no network at all — the engine and the document are
@@ -83,7 +76,6 @@ export function renderStandalonePage(doc: unknown, title: string): string {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${escapeHtml(title)}</title>
-    <style>body { font-family: ${FONT_STACK}; }</style>
   </head>
   <body>
     <script id="api-reference" type="application/json" data-configuration="${config}">${embedJson(doc)}</script>
@@ -110,7 +102,6 @@ export function renderHostedPage(opts: { documentUrl: string; scriptUrl: string;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${escapeHtml(opts.title)}</title>
-    <style>body { font-family: ${FONT_STACK}; }</style>
   </head>
   <body>
     <script id="api-reference" data-url="${escapeHtml(opts.documentUrl)}" data-configuration="${config}"></script>

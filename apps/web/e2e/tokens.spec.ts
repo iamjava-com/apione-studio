@@ -70,8 +70,9 @@ test('api reference: linked from the token dialog, and it renders under the app 
   expect(file.suggestedFilename()).toBe('apione-studio-api.json');
   expect(blocked, 'nothing on the page may be refused by the CSP').toEqual([]);
 
-  // The badge is only worth writing if it reaches the page. The sidebar starts collapsed, so
-  // open the group the write endpoints live in.
-  await docs.getByRole('button', { name: /^files/ }).click();
+  // The badge is only worth writing if it reaches the page. Sections render on demand, so go to a
+  // write endpoint through the sidebar.
+  await docs.getByRole('button', { name: 'Open Group - files' }).click();
+  await docs.getByRole('link', { name: /^Write a file/ }).click();
   await expect(docs.getByText('spec:write').first()).toBeVisible();
 });
