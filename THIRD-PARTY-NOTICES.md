@@ -31,7 +31,7 @@ YaHei / Noto Sans CJK). Those are named, never redistributed.
 
 ## Scalar's browser bundle — MIT
 
-The docs view and the offline HTML export are rendered by `@scalar/api-reference`. The server build
+The `/docs/` reference page and the offline HTML export are rendered by `@scalar/api-reference`. The server build
 copies its browser bundle into `dist/assets` and the runtime image prunes the package, so nothing
 would carry the notice — and the package publishes no license file of its own. The text in
 [`apps/server/licenses/scalar.LICENSE.txt`](apps/server/licenses/scalar.LICENSE.txt) is copied beside the bundle at build
