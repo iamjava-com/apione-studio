@@ -25,6 +25,7 @@ export function DocsView({
   onSelect,
   projectId,
   graph,
+  canMockWrite,
 }: {
   doc: Doc | null;
   selection: Selection;
@@ -32,6 +33,8 @@ export function DocsView({
   projectId: string;
   /** The saved spec's reference graph, for who uses a schema. */
   graph: GraphResult | null;
+  /** The user may see a scripted mock's console output in the request panel. */
+  canMockWrite: boolean;
 }) {
   const { t } = useTranslation();
   // Stays as left while moving between operations.
@@ -83,6 +86,7 @@ export function DocsView({
           basePaths={serverBasePaths(doc.servers)}
           method={selection.method}
           template={selection.path}
+          showLogs={canMockWrite}
           title={t('docsTry')}
           onClose={() => setTryOpen(false)}
         />

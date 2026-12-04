@@ -3,9 +3,10 @@ import fastifyCors from '@fastify/cors';
 import * as mockSvc from '../services/mock-service.js';
 import { ScriptedMockError } from '../services/mock-sandbox.js';
 import { hasProjectPermission } from '../services/membership-service.js';
-import { actorOf, requireAuth } from '../auth.js';
+import { identify } from '../auth.js';
 
-/** Opt-in marker the editor's debug panel sends; absent on ordinary traffic. */
+/** The debug panel's opt-in, carrying the caller's credential. Not `Authorization`: that header
+ *  belongs to the request being mocked, and whatever arrives in it is handed to the script. */
 const DEBUG_HEADER = 'x-apione-mock-debug';
 const LOGS_HEADER = 'x-apione-mock-logs';
 
@@ -14,14 +15,17 @@ const LOGS_HEADER = 'x-apione-mock-logs';
  * the author logged, so they are never part of a normal response — only an authenticated holder
  * of mock:write gets them, and only when they explicitly ask.
  */
-async function wantsDebugLogs(req: FastifyRequest, projectId: string): Promise<boolean> {
-  if (req.headers[DEBUG_HEADER] === undefined) return false;
-  try {
-    await requireAuth(req);
-  } catch {
-    return false; // an unauthenticated debug request is just ordinary traffic
-  }
-  return hasProjectPermission(actorOf(req), projectId, 'mock:write');
+function wantsDebugLogs(req: FastifyRequest, projectId: string): boolean {
+  const presented = req.headers[DEBUG_HEADER];
+  // An unauthenticated debug request is just ordinary traffic.
+  const user = identify(req.server, typeof presented === 'string' ? presented : undefined);
+  return !!user && hasProjectPermission({ sub: user.id, role: user.role }, projectId, 'mock:write');
+}
+
+/** The request headers a mock script sees: everything but the debug credential. */
+function scriptHeaders(req: FastifyRequest): Record<string, string> {
+  const { [DEBUG_HEADER]: _credential, ...rest } = req.headers;
+  return rest as Record<string, string>;
 }
 
 const encodeLogs = (logs: string[]): string => Buffer.from(JSON.stringify(logs), 'utf8').toString('base64');
@@ -90,13 +94,13 @@ export async function mockRoutes(app: FastifyInstance): Promise<void> {
   app.all('/:projectId/*', { helmet: false }, async (req, reply) => {
     const { projectId } = req.params as { projectId: string };
     const rest = (req.params as { '*': string })['*'];
-    const debug = await wantsDebugLogs(req, projectId);
+    const debug = wantsDebugLogs(req, projectId);
 
     let result: mockSvc.MockResult;
     try {
       result = await mockSvc.mockRequest(projectId, req.method, `/${rest}`, {
         query: req.query as Record<string, unknown>,
-        headers: req.headers as Record<string, string>,
+        headers: scriptHeaders(req),
         body: req.body,
       });
     } catch (e) {

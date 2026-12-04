@@ -237,6 +237,7 @@ export function MockView({
           template={active?.path ?? null}
           dirty={dirty}
           onSaveBeforeRun={save}
+          showLogs={canWrite}
         />
       </Panel>
     </Group>

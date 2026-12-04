@@ -261,7 +261,14 @@ export function ProjectView({
               (file.mode === 'text' ? (
                 <p className="p-4 text-[14px] text-muted">{t('yamlUnparsable')}</p>
               ) : (
-                <DocsView doc={doc} selection={selection} onSelect={select} projectId={project.id} graph={graph} />
+                <DocsView
+                  doc={doc}
+                  selection={selection}
+                  onSelect={select}
+                  projectId={project.id}
+                  graph={graph}
+                  canMockWrite={canMockWrite}
+                />
               ))}
             {tab === 'mock' && (
               <Suspense fallback={<PaneLoading />}>

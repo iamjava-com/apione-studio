@@ -5,6 +5,7 @@ import { hasProjectPermission, type Actor } from './services/membership-service.
 import { resolveToken, TOKEN_PREFIX } from './services/token-service.js';
 import { isReadPermission, type Permission } from './permissions.js';
 import { AppError } from './errors.js';
+import type { UserRow } from './db/schema.js';
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
@@ -48,11 +49,41 @@ export function registerJwt(app: FastifyInstance): void {
   app.register(fastifyJwt, { secret: authSvc.jwtSecret() });
 }
 
-/** The raw `Authorization: Bearer <…>` value, if the header is well-formed. */
+/** The raw `Authorization: Bearer <…>` value, if the header is well-formed. The scheme is
+ *  case-insensitive (RFC 9110). */
 function bearer(req: FastifyRequest): string | undefined {
-  const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) return undefined;
-  return header.slice('Bearer '.length).trim();
+  return /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization ?? '')?.[1];
+}
+
+/**
+ * The live account behind a presented credential — an API token or a session JWT — or undefined
+ * if it is not one, or no longer current. For a caller that carries a credential somewhere other
+ * than `Authorization`; everything else goes through requireAuth.
+ */
+export function identify(app: FastifyInstance, presented: string | undefined): UserRow | undefined {
+  if (!presented) return undefined;
+  const viaApiToken = presented.startsWith(TOKEN_PREFIX);
+  let sub: string | undefined;
+  let epoch: number | undefined;
+  if (viaApiToken) {
+    sub = resolveToken(presented);
+  } else {
+    try {
+      ({ sub, epoch } = app.jwt.verify<{ sub: string; epoch?: number }>(presented));
+    } catch {
+      return undefined;
+    }
+  }
+  if (!sub) return undefined;
+  // Trust the DB, not the credential: a user disabled/deleted or role-changed after it was issued
+  // must lose (or gain) access on the very next request. This per-request lookup — cheap on local
+  // SQLite — is what makes revocation immediate rather than a matter of waiting out an expiry.
+  const live = authSvc.getUser(sub);
+  if (!live || live.status === 'disabled') return undefined;
+  // A session signed before the account's current epoch was cut loose by a password change; a
+  // token issued before the column existed carries no epoch and is likewise not current.
+  if (!viaApiToken && epoch !== live.sessionEpoch) return undefined;
+  return live;
 }
 
 /** Requests requireAuth has fully verified. The global /api hook and the route's own guard both
@@ -72,33 +103,9 @@ const verifiedRequests = new WeakSet<FastifyRequest>();
 export async function requireAuth(req: FastifyRequest): Promise<void> {
   if (verifiedRequests.has(req)) return;
   const presented = bearer(req);
-  let sub: string | undefined;
-  let epoch: number | undefined;
   req.viaApiToken = presented?.startsWith(TOKEN_PREFIX) ?? false;
-  if (req.viaApiToken) {
-    sub = resolveToken(presented!);
-  } else {
-    try {
-      await req.jwtVerify();
-      sub = req.user.sub;
-      epoch = req.user.epoch;
-    } catch {
-      sub = undefined;
-    }
-  }
-  if (!sub) throw new AppError(401, 'unauthorized', 'authentication required');
-  // Trust the DB, not the credential: a user disabled/deleted or role-changed after it was issued
-  // must lose (or gain) access on the very next request. This per-request lookup — cheap on local
-  // SQLite — is what makes revocation immediate rather than a matter of waiting out an expiry.
-  const live = authSvc.getUser(sub);
-  if (!live || live.status === 'disabled') {
-    throw new AppError(401, 'unauthorized', 'authentication required');
-  }
-  // A session signed before the account's current epoch was cut loose by a password change; a
-  // token issued before the column existed carries no epoch and is likewise not current.
-  if (!req.viaApiToken && epoch !== live.sessionEpoch) {
-    throw new AppError(401, 'unauthorized', 'authentication required');
-  }
+  const live = identify(req.server, presented);
+  if (!live) throw new AppError(401, 'unauthorized', 'authentication required');
   req.user = { sub: live.id, username: live.username, role: live.role };
   verifiedRequests.add(req);
 }
