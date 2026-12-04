@@ -1,5 +1,5 @@
 import type { Tab } from '../../lib/router';
-import { cn } from '../../lib/utils';
+import { TabButton } from '../ui/tabs';
 import { UnsavedDot } from './RowMarks';
 
 export interface TabSpec {
@@ -11,7 +11,7 @@ export interface TabSpec {
   dirty?: boolean;
 }
 
-function TabButton({
+function WorkspaceTab({
   spec,
   active,
   onTab,
@@ -23,22 +23,17 @@ function TabButton({
   onIntent?: () => void;
 }) {
   return (
-    <button
-      role="tab"
-      aria-selected={active}
+    <TabButton
+      active={active}
       aria-label={`tab-${spec.id}`}
       disabled={spec.disabled}
       onClick={() => onTab(spec.id)}
       onPointerEnter={onIntent}
       onFocus={onIntent}
-      className={cn(
-        '-mb-px flex items-center border-b-2 px-3 text-[14px] font-medium whitespace-nowrap transition-colors disabled:opacity-40',
-        active ? 'border-brand text-text' : 'border-transparent text-muted enabled:hover:text-text',
-      )}
     >
       {spec.label}
       {spec.dirty && <UnsavedDot label={`changed-${spec.id}`} className="ml-1.5" />}
-    </button>
+    </TabButton>
   );
 }
 
@@ -60,12 +55,12 @@ export function TabBar({
   return (
     <div role="tablist" className="flex shrink-0 items-stretch self-stretch">
       {tabs.map((x) => (
-        <TabButton key={x.id} spec={x} active={tab === x.id} onTab={onTab} />
+        <WorkspaceTab key={x.id} spec={x} active={tab === x.id} onTab={onTab} />
       ))}
       {source && (
         <>
           <span aria-hidden className="mx-2 w-px self-center bg-border py-2.5" />
-          <TabButton
+          <WorkspaceTab
             spec={{ id: 'source', label: source.label }}
             active={tab === 'source'}
             onTab={onTab}

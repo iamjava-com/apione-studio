@@ -113,9 +113,9 @@ test('the version opens and closes History', async ({ page }) => {
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
   await page.getByLabel('toggle-history').click();
-  await expect(page.getByLabel('compare-base')).toBeVisible();
+  await expect(page.getByLabel('compare-pair')).toBeVisible();
   await page.getByLabel('toggle-history').click();
-  await expect(page.getByLabel('compare-base')).toBeHidden();
+  await expect(page.getByLabel('compare-pair')).toBeHidden();
 });
 
 // "Edited since the save" is not "differs from the save": an edit undone by hand leaves nothing to

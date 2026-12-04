@@ -1,25 +1,20 @@
-import * as TabsPrimitive from '@radix-ui/react-tabs';
-import { type ComponentProps } from 'react';
+import type { ComponentProps } from 'react';
 import { cn } from '../../lib/utils';
 
-export const Tabs = TabsPrimitive.Root;
-
-export function TabsList({ className, ...props }: ComponentProps<typeof TabsPrimitive.List>) {
+/** A tab that switches what the pane below shows: an underline when active. A setting with
+ *  alternatives (Mock's auto / scripted) is a segmented control, not this. The caller lays out the
+ *  `role="tablist"` row and sets the height; the tab stretches to it. */
+export function TabButton({ active, className, ...props }: ComponentProps<'button'> & { active: boolean }) {
   return (
-    <TabsPrimitive.List className={cn('flex items-center gap-1 border-b border-border px-2', className)} {...props} />
-  );
-}
-
-export function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsPrimitive.Trigger>) {
-  return (
-    <TabsPrimitive.Trigger
+    <button
+      role="tab"
+      aria-selected={active}
       className={cn(
-        '-mb-px cursor-pointer border-b-2 border-transparent px-3 py-2 text-[14px] text-muted transition-colors hover:text-text data-[state=active]:border-brand data-[state=active]:text-text',
+        '-mb-px flex items-center border-b-2 px-3 text-[14px] font-medium whitespace-nowrap transition-colors disabled:opacity-40',
+        active ? 'border-brand text-text' : 'border-transparent text-muted enabled:hover:text-text',
         className,
       )}
       {...props}
     />
   );
 }
-
-export const TabsContent = TabsPrimitive.Content;
