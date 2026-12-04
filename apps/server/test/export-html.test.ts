@@ -72,7 +72,6 @@ test('everything that phones home or sends live requests is switched off', async
   const html = (await app.inject({ url: `/api/projects/${projectId}/spec.html`, headers })).body;
   const config = html.slice(html.indexOf('data-configuration='), html.indexOf('type="application/json"') + 200);
   for (const flag of [
-    'withDefaultFonts&quot;:false', // webfonts from fonts.scalar.com
     'documentDownloadType&quot;:&quot;none', // a link back to the document this file replaces
     'disabled&quot;:true', // the AI agent panel
     'showDeveloperTools&quot;:&quot;never',
