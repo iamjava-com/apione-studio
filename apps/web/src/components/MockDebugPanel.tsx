@@ -68,7 +68,7 @@ export function MockDebugPanel({
   template,
   dirty = false,
   onSaveBeforeRun,
-  showLogs,
+  showLogs = false,
   title,
   onClose,
 }: {
@@ -84,9 +84,9 @@ export function MockDebugPanel({
    *  where nothing is being edited (the Docs tab). */
   dirty?: boolean;
   onSaveBeforeRun?: () => Promise<boolean>;
-  /** The user holds mock:write. Only then does a run carry their session token, which the gateway
-   *  needs before it attaches the mock's console output. */
-  showLogs: boolean;
+  /** Ask for the mock's console output. Only for a mock:write holder authoring the mock: the run
+   *  then carries their session token, which the gateway needs before it attaches the output. */
+  showLogs?: boolean;
   /** The header's name for the panel; "Debug" by default. */
   title?: string;
   /** Shows a close button in the header. */

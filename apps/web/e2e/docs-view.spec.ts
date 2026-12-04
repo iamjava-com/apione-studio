@@ -167,3 +167,26 @@ test('the docs carry a request panel against the mock', async ({ page }) => {
   await page.getByLabel('close-try').click();
   await expect(page.getByLabel('mock-urls')).toHaveCount(0);
 });
+
+// A mock script sees every request header, so the session token rides along only where its console
+// output is wanted — the Mock tab — and never as Authorization, which is the mocked request's own.
+test('only the Mock tab sends the session token, and not as Authorization', async ({ page }) => {
+  await openShop(page);
+  const tok = await page.evaluate(() => localStorage.getItem('apione-token'));
+  await openOp(page, 'get', '/users/{id}');
+  const run = async () => {
+    const sent = page.waitForRequest((r) => new URL(r.url()).pathname.startsWith('/mock/'));
+    await page.getByRole('button', { name: msg('mockRun') }).click();
+    return (await sent).headers();
+  };
+
+  await page.getByRole('button', { name: msg('docsTry') }).click();
+  const fromDocs = await run();
+  expect(fromDocs['x-apione-mock-debug']).toBeUndefined();
+  expect(fromDocs.authorization).toBeUndefined();
+
+  await page.getByLabel('tab-mock').click();
+  const fromMock = await run();
+  expect(fromMock['x-apione-mock-debug']).toBe(tok);
+  expect(fromMock.authorization).toBeUndefined();
+});
