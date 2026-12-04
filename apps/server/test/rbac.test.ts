@@ -87,9 +87,9 @@ test('GET /:id ships the caller’s atomic permissions (the UI gates on these, n
   assert.ok(asAdmin.permissions.includes('members:manage'));
 });
 
-test('history and spec are separate permissions (viewer keeps spec, not history)', async () => {
+test('a viewer reads the spec and its history, and restores nothing', async () => {
   const projectId = await projectWithBob('ViewerSplit', 'viewer');
-  // A saved version, so there is a spec to read and a history entry to be refused.
+  // A saved version, so there is a spec to read and a history entry to restore.
   const w = await app.inject({
     method: 'PUT',
     url: `/api/projects/${projectId}/files/openapi.yaml`,
@@ -99,19 +99,17 @@ test('history and spec are separate permissions (viewer keeps spec, not history)
   assert.equal(w.statusCode, 200, w.body);
 
   const v = (await app.inject({ url: `/api/projects/${projectId}`, headers: bobH })).json();
-  assert.deepEqual([...v.permissions].sort(), ['members:read', 'project:read', 'spec:read']);
+  assert.deepEqual([...v.permissions].sort(), ['history:read', 'members:read', 'project:read', 'spec:read']);
 
   // no mock:read → the mock catalog hides behind 404, same as it does for a non-member, so
   // failing the check never confirms the project exists
   assert.equal((await app.inject({ url: `/api/projects/${projectId}/mock`, headers: bobH })).statusCode, 404);
 
-  // spec:read without history:read — the current contract reads, the version log doesn't, and it
-  // hides behind 404 rather than 403 for the same non-disclosure reason as the mock catalog
+  assert.equal((await app.inject({ url: `/api/projects/${projectId}/spec.json`, headers: bobH })).statusCode, 200);
   assert.equal(
     (await app.inject({ url: `/api/projects/${projectId}/versions?path=openapi.yaml`, headers: bobH })).statusCode,
-    404,
+    200,
   );
-  assert.equal((await app.inject({ url: `/api/projects/${projectId}/spec.json`, headers: bobH })).statusCode, 200);
   const restore = await app.inject({
     method: 'POST',
     url: `/api/projects/${projectId}/restore`,

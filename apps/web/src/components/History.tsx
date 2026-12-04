@@ -57,7 +57,7 @@ export function History({
   dirty: boolean;
   editorVersion: number; // the version the editor is on → marked "current" (may lag the server head)
   focus: { base: number; target: number } | null; // jump to a specific comparison (e.g. from a conflict)
-  onRestored: () => void;
+  onRestored?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const confirm = useConfirm();
@@ -142,7 +142,7 @@ export function History({
     await act.run('restore', async () => {
       // Reloading the editor on a failed restore would show the file unchanged and call it done.
       await api.restoreVersion(projectId, path, n);
-      onRestored();
+      onRestored?.();
       versions.reload();
     });
   };
@@ -223,7 +223,7 @@ export function History({
               </button>
             )}
             <div className="flex-1" />
-            {target < head && (
+            {onRestored && target < head && (
               <Button size="sm" busy={act.busy === 'restore'} onClick={() => void restore(target)}>
                 {t('restoreTo', { v: target })}
               </Button>

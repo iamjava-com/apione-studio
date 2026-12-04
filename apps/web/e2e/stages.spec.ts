@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { addEndpoint, authenticate, createProject, msg } from './helpers';
+import { addEndpoint, authenticate, createProject, msg, reopenAsNewMember } from './helpers';
 
 /**
  * A stage is the one thing in the editor that is not in the document: it saves on change,
@@ -33,7 +33,6 @@ async function stageOverApi(page: import('@playwright/test').Page, path: string,
     data: { stage },
   });
   expect(res.ok()).toBeTruthy();
-  return { projectId, headers };
 }
 
 test('a stage is set on the endpoint, shows in the outline, and outlives a reload', async ({ page }) => {
@@ -161,27 +160,10 @@ test('the stage picker sits in the item header on every tab', async ({ page }) =
   await expect(page.getByLabel('op-stage', { exact: true })).toHaveCount(1);
 });
 
-// Stages used to be loaded for editors only.
 test('a viewer sees every endpoint’s stage but cannot change it', async ({ page }) => {
   const name = await projectWithTwoEndpoints(page);
-  const { projectId, headers } = await stageOverApi(page, '/orders', 'released');
-
-  const viewer = `stv${Date.now()}`;
-  const created = await page.request.post('/api/users', { headers, data: { username: viewer } });
-  expect(created.ok()).toBeTruthy();
-  const { password } = await created.json();
-  const added = await page.request.post(`/api/projects/${projectId}/members`, {
-    headers,
-    data: { username: viewer, role: 'viewer' },
-  });
-  expect(added.ok()).toBeTruthy();
-
-  await page.evaluate(() => localStorage.removeItem('apione-token'));
-  await page.goto('/');
-  await page.getByLabel('auth-username').fill(viewer);
-  await page.getByLabel('auth-password').fill(password);
-  await page.getByLabel('auth-submit').click();
-  await page.getByText(name).click();
+  await stageOverApi(page, '/orders', 'released');
+  await reopenAsNewMember(page, name, 'viewer');
 
   const orders = page.getByLabel('open-op-get-/orders');
   await expect(orders.locator('[aria-label="stage-released"]')).toBeVisible();
