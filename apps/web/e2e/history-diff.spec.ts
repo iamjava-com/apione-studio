@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { authenticate, createProject, msg } from './helpers';
+import { authenticate, createProject, msg, reopenAsNewMember } from './helpers';
 
 // Two independently generated versions — same endpoints, every one written differently (a YApi
 // migration next to a Swagger 2 import) — are the worst case for a line diff, and a large one used
@@ -90,4 +90,26 @@ test('a failed change analysis says so and still shows the text diff', async ({ 
   await page.getByLabel('tool-history').click();
   await expect(page.getByText(msg('diffSemanticFailed'))).toBeVisible();
   await expect(page.getByText('Second Draft').first()).toBeVisible();
+});
+
+test('a viewer reads history, text diff included, but cannot restore', async ({ page }) => {
+  await authenticate(page);
+  const name = `Viewer history ${Date.now()}`;
+  await createProject(page, name);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
+  await page.getByLabel('Title').fill('Second Draft');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(msg('saved', { version: 2 }))).toBeVisible();
+
+  await reopenAsNewMember(page, name, 'viewer');
+  // Opens on the head against the version before it.
+  await page.getByLabel('tool-history').click();
+  await page.getByRole('button', { name: msg('showFileDiff') }).click();
+  await expect(page.getByText('Second Draft').first()).toBeVisible();
+
+  // An older version is where an editor gets Restore.
+  await page.getByRole('button', { name: /^v1 / }).click();
+  await expect(page.getByLabel('compare-base')).toBeVisible();
+  await expect(page.getByRole('button', { name: msg('restoreTo', { v: 1 }) })).toHaveCount(0);
 });

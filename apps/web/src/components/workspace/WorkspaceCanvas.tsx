@@ -13,8 +13,8 @@ export interface HistorySource {
   path: string;
   dirty: boolean;
   editorVersion: number;
-  /** A restore rewrote the file. */
-  onRestored: () => void;
+  /** A restore rewrote the file. Absent: no Restore button. */
+  onRestored?: () => void;
 }
 
 /**

@@ -28,14 +28,11 @@ export type Permission =
  *  (who reviews, who grants write), and it hides nothing — the user directory behind the member
  *  picker is already open to any authed caller. Reading the roster of a project you are *not* on
  *  stays shut, which is what the copy-source restriction guards. */
-const VIEWER = ['project:read', 'spec:read', 'members:read'] satisfies Permission[];
+const VIEWER = ['project:read', 'spec:read', 'members:read', 'history:read'] satisfies Permission[];
 /** Tester (QA): shapes mock responses without touching the contract. Safe to hand out because
  *  scripted code runs in a no-fs/no-network sandbox, so its blast radius is far below spec:write. */
 const TESTER = [...VIEWER, 'mock:read', 'mock:write'] satisfies Permission[];
-/** History pairs with spec:write, not with spec:read: the version log is the authoring trail —
- *  who broke what, which draft to roll back to — and it is read only through the design canvas,
- *  which is itself gated on write. Granting it below this tier bought an endpoint no UI reaches. */
-const EDITOR = [...TESTER, 'spec:write', 'history:read', 'history:restore'] satisfies Permission[];
+const EDITOR = [...TESTER, 'spec:write', 'history:restore'] satisfies Permission[];
 const OWNER = [...EDITOR, 'project:admin', 'members:manage'] satisfies Permission[];
 
 export const ROLE_PERMISSIONS: Record<ProjectRole, ReadonlySet<Permission>> = {

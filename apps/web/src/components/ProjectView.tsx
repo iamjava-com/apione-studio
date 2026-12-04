@@ -95,6 +95,7 @@ export function ProjectView({
   const canManage = can('members:manage');
   const canReadMembers = can('members:read');
   const canReadHistory = can('history:read');
+  const canRestore = can('history:restore');
   const canMockRead = can('mock:read');
   const canMockWrite = can('mock:write');
 
@@ -313,10 +314,12 @@ export function ProjectView({
                     path: activePath,
                     dirty: changed,
                     editorVersion: file.version,
-                    onRestored: () => {
-                      file.load();
-                      refresh(); // a restore rewrites the document, mocks included
-                    },
+                    onRestored: canRestore
+                      ? () => {
+                          file.load();
+                          refresh(); // a restore rewrites the document, mocks included
+                        }
+                      : undefined,
                   }
                 : null
             }

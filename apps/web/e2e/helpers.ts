@@ -103,6 +103,29 @@ export async function createUserViaDialog(page: Page, username: string, role: 'm
   return pw;
 }
 
+/**
+ * Add a fresh user to the open project with `role`, then log in as them and open it by `name`.
+ * The page must be on the project, signed in as someone who may mint users (the admin).
+ */
+export async function reopenAsNewMember(page: Page, name: string, role: 'viewer' | 'tester' | 'editor') {
+  const projectId = new URL(page.url()).pathname.split('/')[2];
+  const tok = await page.evaluate(() => localStorage.getItem('apione-token'));
+  const headers = { Authorization: `Bearer ${tok}` };
+  const username = `${role}${Date.now()}`;
+  const created = await page.request.post('/api/users', { headers, data: { username } });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const { password } = await created.json();
+  const added = await page.request.post(`/api/projects/${projectId}/members`, { headers, data: { username, role } });
+  expect(added.ok(), await added.text()).toBeTruthy();
+
+  await page.evaluate(() => localStorage.removeItem('apione-token'));
+  await page.goto('/');
+  await page.getByLabel('auth-username').fill(username);
+  await page.getByLabel('auth-password').fill(password);
+  await page.getByLabel('auth-submit').click();
+  await page.getByText(name).click();
+}
+
 /** A co-author saving the same file: read it over the API, edit it, write it back. The editor
  * under test never sees this happen — that is the point. */
 export async function otherAuthorWrites(page: Page, projectId: string, edit: (content: string) => string) {
