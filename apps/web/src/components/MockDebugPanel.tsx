@@ -14,7 +14,8 @@ const areaCls =
 /** Methods that conventionally carry a body — the field is noise for the others. */
 const BODY_METHODS = new Set(['post', 'put', 'patch', 'delete']);
 
-/** Asks the gateway to return the mock's console output; honoured only for a mock:write holder. */
+/** Carries the session token to ask for the mock's console output. Never `Authorization`: that is
+ *  the mocked request's own header, and the script sees whatever arrives in it. */
 const DEBUG_HEADER = 'x-apione-mock-debug';
 const LOGS_HEADER = 'x-apione-mock-logs';
 
@@ -67,6 +68,7 @@ export function MockDebugPanel({
   template,
   dirty = false,
   onSaveBeforeRun,
+  showLogs = false,
   title,
   onClose,
 }: {
@@ -82,6 +84,9 @@ export function MockDebugPanel({
    *  where nothing is being edited (the Docs tab). */
   dirty?: boolean;
   onSaveBeforeRun?: () => Promise<boolean>;
+  /** Ask for the mock's console output. Only for a mock:write holder authoring the mock: the run
+   *  then carries their session token, which the gateway needs before it attaches the output. */
+  showLogs?: boolean;
   /** The header's name for the panel; "Debug" by default. */
   title?: string;
   /** Shows a close button in the header. */
@@ -138,7 +143,7 @@ export function MockDebugPanel({
     }
     const started = performance.now();
     try {
-      const tok = token.get();
+      const tok = showLogs ? token.get() : null;
       const sent = parseHeaders(headers);
       // Default to JSON, but never override a Content-Type the author typed themselves.
       const hasType = Object.keys(sent).some((k) => k.toLowerCase() === 'content-type');
@@ -147,8 +152,7 @@ export function MockDebugPanel({
         headers: {
           ...(showBody && body.trim() && !hasType ? { 'Content-Type': 'application/json' } : {}),
           ...sent,
-          [DEBUG_HEADER]: '1',
-          ...(tok ? { Authorization: `Bearer ${tok}` } : {}),
+          ...(tok ? { [DEBUG_HEADER]: tok } : {}),
         },
         body: showBody && body.trim() ? body : undefined,
       });

@@ -36,6 +36,7 @@ paths:
 
 let tmp: string;
 let h: Record<string, string>;
+let token: string;
 let projectId: string;
 const ctx = {} as MockCtx;
 
@@ -44,6 +45,7 @@ before(async () => {
   tmp = booted.tmp;
   ctx.app = booted.app;
   h = booted.headers;
+  token = booted.token;
   ctx.headers = h;
 
   projectId = (await createProject(ctx.app, h, 'M')).id;
@@ -122,7 +124,7 @@ test('a broken mock fails the gateway request as 500 — the caller is not at fa
   assert.match(res.json().message, /kaboom/);
 });
 
-test('console output is attached only for an authorized debugger asking for it', async () => {
+test('console output is attached only for a mock:write holder whose credential rides the debug header', async () => {
   await scriptedMock(
     ctx,
     'get',
@@ -130,19 +132,43 @@ test('console output is attached only for an authorized debugger asking for it',
     'export default () => { console.log("peek", 1); return { body: { ok: true } }; }\n',
   );
   const LOGS = 'x-apione-mock-logs';
+  const DEBUG = 'x-apione-mock-debug';
   const decode = (v?: string) => (v ? (JSON.parse(Buffer.from(v, 'base64').toString('utf8')) as string[]) : null);
+  const run = (headers: Record<string, string>) => ctx.app.inject({ url: `/mock/${projectId}/users/1`, headers });
 
-  const plain = await ctx.app.inject({ url: `/mock/${projectId}/users/1` });
+  const plain = await run({});
   assert.equal(plain.headers[LOGS], undefined, 'ordinary callers must never see console output');
+  assert.equal(
+    (await run({ [DEBUG]: '1' })).headers[LOGS],
+    undefined,
+    'asking without a credential is ordinary traffic',
+  );
+  assert.equal((await run({ [DEBUG]: 'not-a-token' })).headers[LOGS], undefined);
+  // Authorization belongs to the request being mocked; it never unlocks the logs.
+  assert.equal((await run({ ...h, [DEBUG]: '1' })).headers[LOGS], undefined);
 
-  const anon = await ctx.app.inject({ url: `/mock/${projectId}/users/1`, headers: { 'x-apione-mock-debug': '1' } });
-  assert.equal(anon.headers[LOGS], undefined, 'asking without a token is still ordinary traffic');
+  assert.deepEqual(decode((await run({ [DEBUG]: token })).headers[LOGS] as string), ['peek 1']);
 
-  const authed = await ctx.app.inject({
-    url: `/mock/${projectId}/users/1`,
-    headers: { ...h, 'x-apione-mock-debug': '1' },
+  const viewer = await createUser(ctx.app, h, 'reader');
+  await ctx.app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/members`,
+    headers: h,
+    payload: { username: 'reader', role: 'viewer' },
   });
-  assert.deepEqual(decode(authed.headers[LOGS] as string), ['peek 1']);
+  assert.equal((await run({ [DEBUG]: viewer.token })).headers[LOGS], undefined, 'a viewer lacks mock:write');
+});
+
+test('a script sees the Authorization the caller sent, never the debug credential', async () => {
+  await scriptedMock(ctx, 'get', '/users/{id}', 'export default (req) => ({ body: req.headers })\n');
+  const r = await ctx.app.inject({
+    url: `/mock/${projectId}/users/1`,
+    headers: { authorization: 'Bearer typed-by-user', 'x-apione-mock-debug': token },
+  });
+  const seen = r.json() as Record<string, string>;
+  assert.equal(seen.authorization, 'Bearer typed-by-user');
+  assert.equal(seen['x-apione-mock-debug'], undefined);
+  assert.ok(!JSON.stringify(seen).includes(token), 'the session token must not reach the sandbox');
 });
 
 test('async handlers work, and headers/status from the envelope reach the caller', async () => {
