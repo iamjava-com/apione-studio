@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import YAML from 'yaml';
 import type { BreakingChange } from '../api';
@@ -19,6 +20,14 @@ function subtree(doc: any, g: ChangeGroup): string {
   return node === undefined ? '' : YAML.stringify(node);
 }
 
+/** oasdiff's ERR / WARN counts as one phrase; a zero count is left out. */
+export function breakingLabel(t: TFunction, errors: number, warnings: number): string {
+  const parts = [];
+  if (errors) parts.push(t('breakingErrors', { count: errors }));
+  if (warnings) parts.push(t('breakingWarnings', { count: warnings }));
+  return parts.join(' · ');
+}
+
 /** One line: does this change break a client? Clicking it floats oasdiff's own words. */
 function BreakingSummary({ group }: { group: ChangeGroup }) {
   const { t } = useTranslation();
@@ -33,7 +42,7 @@ function BreakingSummary({ group }: { group: ChangeGroup }) {
         panel="left-0 right-0 max-h-56"
         trigger={(toggle) => (
           <button className="text-put underline-offset-2 hover:underline" onClick={toggle}>
-            ⚠ {t('errors', { count: errors })} · {t('warnings', { count: breaking.length - errors })}
+            ⚠ {breakingLabel(t, errors, breaking.length - errors)}
           </button>
         )}
       >

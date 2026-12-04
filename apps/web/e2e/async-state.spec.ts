@@ -37,6 +37,5 @@ test('a conflict’s "view diff" compares against my base, not the previous vers
 
   // The version list's own default would be v2 → v3; the request from the banner wins.
   await page.getByRole('button', { name: msg('viewDiff') }).click();
-  await expect(page.getByLabel('compare-base')).toHaveValue('1');
-  await expect(page.getByText('v1 → v3')).toBeVisible();
+  await expect(page.getByLabel('compare-pair')).toHaveText('v1 → v3');
 });

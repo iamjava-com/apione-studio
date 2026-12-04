@@ -10,6 +10,9 @@ async function dragSeparator(page: Page, separator: Locator, dx: number) {
   await page.mouse.up();
 }
 const width = async (panel: Locator) => (await panel.boundingBox())!.width;
+// History has a split of its own: these are the workspace's, by the tool panel's id.
+const toolPanel = (page: Page) => page.locator('[data-panel]#tool');
+const toolSeparator = (page: Page) => page.locator('[data-group]').first().locator(':scope > [data-separator]').last();
 
 // Restore is append-only: the restored content lands as a NEW version on top (the ledger never
 // rewinds), and the editor reloads onto it.
@@ -60,12 +63,12 @@ test('opening history leaves the editor as it was', async ({ page }) => {
   expect(outlineWidth).toBeGreaterThan(100);
 
   await page.getByLabel('tool-history').click();
-  await expect(page.getByLabel('compare-base')).toBeVisible();
+  await expect(page.getByLabel('compare-pair')).toBeVisible();
   await expect(page.locator('.monaco-editor').first()).toBeVisible();
   expect((await outline.boundingBox())!.width).toBeCloseTo(outlineWidth, 0);
 
   await page.getByLabel('close-tool').click();
-  await expect(page.getByLabel('compare-base')).toBeHidden();
+  await expect(page.getByLabel('compare-pair')).toBeHidden();
   await expect(page.locator('.monaco-editor').first()).toBeVisible();
   expect((await outline.boundingBox())!.width).toBeCloseTo(outlineWidth, 0);
 });
@@ -78,10 +81,10 @@ test('the history panel cannot be dragged shut', async ({ page }) => {
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
   await page.getByLabel('tool-history').click();
-  await expect(page.getByLabel('compare-base')).toBeVisible();
+  await expect(page.getByLabel('compare-pair')).toBeVisible();
 
-  const panel = page.locator('[data-panel]').last();
-  const sep = page.locator('[data-separator]').last();
+  const panel = toolPanel(page);
+  const sep = toolSeparator(page);
   const box = (await sep.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
@@ -90,16 +93,16 @@ test('the history panel cannot be dragged shut', async ({ page }) => {
   await page.mouse.move(box.x + 1900, box.y + box.height / 2, { steps: 5 });
   await page.mouse.up();
 
-  await expect(page.getByLabel('compare-base')).toBeVisible();
+  await expect(page.getByLabel('compare-pair')).toBeVisible();
   const group = (await page.locator('[data-group]').first().boundingBox())!;
   expect((await panel.boundingBox())!.width).toBeGreaterThanOrEqual(group.width * 0.16 - 1);
 
   // Closing still takes it to zero width, and reopening brings it back.
   await page.getByLabel('close-tool').click();
-  await expect(page.getByLabel('compare-base')).toBeHidden();
+  await expect(page.getByLabel('compare-pair')).toBeHidden();
   expect((await panel.boundingBox())!.width).toBeLessThan(1);
   await page.getByLabel('tool-history').click();
-  await expect(page.getByLabel('compare-base')).toBeVisible();
+  await expect(page.getByLabel('compare-pair')).toBeVisible();
   expect((await panel.boundingBox())!.width).toBeGreaterThanOrEqual(group.width * 0.16 - 1);
 });
 
@@ -118,10 +121,10 @@ test('opening history keeps the outline at the width it was dragged to', async (
   expect(dragged).toBeGreaterThan(before + 100);
 
   await page.getByLabel('tool-history').click();
-  await expect(page.getByLabel('compare-base')).toBeVisible();
+  await expect(page.getByLabel('compare-pair')).toBeVisible();
   await expect.poll(() => width(outline)).toBeCloseTo(dragged, 0);
   await page.getByLabel('close-tool').click();
-  await expect(page.getByLabel('compare-base')).toBeHidden();
+  await expect(page.getByLabel('compare-pair')).toBeHidden();
   await expect.poll(() => width(outline)).toBeCloseTo(dragged, 0);
 });
 
@@ -134,7 +137,7 @@ test('the dragged outline and history widths survive closing the panel and switc
   await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
 
   const outline = page.locator('[data-panel]').first();
-  const tool = page.locator('[data-panel]').last();
+  const tool = toolPanel(page);
 
   const before = await width(outline);
   await dragSeparator(page, page.locator('[data-separator]').first(), 120);
@@ -142,16 +145,16 @@ test('the dragged outline and history widths survive closing the panel and switc
   expect(outlineWidth).toBeGreaterThan(before + 100);
 
   await page.getByLabel('tool-history').click();
-  await expect(page.getByLabel('compare-base')).toBeVisible();
+  await expect(page.getByLabel('compare-pair')).toBeVisible();
   const opened = await width(tool);
-  await dragSeparator(page, page.locator('[data-separator]').last(), -100);
+  await dragSeparator(page, toolSeparator(page), -100);
   const toolWidth = await width(tool);
   expect(toolWidth).toBeGreaterThan(opened + 80);
 
   await page.getByLabel('close-tool').click();
-  await expect(page.getByLabel('compare-base')).toBeHidden();
+  await expect(page.getByLabel('compare-pair')).toBeHidden();
   await page.getByLabel('tool-history').click();
-  await expect(page.getByLabel('compare-base')).toBeVisible();
+  await expect(page.getByLabel('compare-pair')).toBeVisible();
   await expect.poll(() => width(tool)).toBeCloseTo(toolWidth, 0);
 
   await openOp(page, 'get', '/hello');
@@ -159,7 +162,7 @@ test('the dragged outline and history widths survive closing the panel and switc
   await expect(page.getByText('Auto mock is serving this endpoint')).toBeVisible();
   await page.getByLabel('tab-edit').click();
 
-  await expect(page.getByLabel('compare-base')).toBeVisible();
+  await expect(page.getByLabel('compare-pair')).toBeVisible();
   await expect.poll(() => width(outline)).toBeCloseTo(outlineWidth, 0);
   await expect.poll(() => width(tool)).toBeCloseTo(toolWidth, 0);
 });

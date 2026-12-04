@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Group, Panel, useDefaultLayout } from 'react-resizable-panels';
 import { api, type BreakingReport, type VersionMeta } from '../api';
 import { cn } from '../lib/utils';
 import { useBusy } from '../hooks/useBusy';
 import { useResource } from '../hooks/useResource';
 import { Button } from './ui/button';
 import { PaneLoading } from './ui/pane-loading';
+import { ResizeHandle } from './ui/resize-handle';
 import { SkeletonRows } from './ui/skeleton';
+import { TabButton } from './ui/tabs';
 import { useConfirm } from './ConfirmProvider';
 import { DiffPane } from './DiffPane';
-import { HistoryChanges } from './HistoryChanges';
+import { breakingLabel, HistoryChanges } from './HistoryChanges';
 
 /** A version's author → a friendly label: who (username) + how (imported / restored / external). */
 function authorLabel(v: VersionMeta, t: (k: string, o?: Record<string, unknown>) => string): string {
@@ -43,7 +46,13 @@ function relTime(ts: number, lang: string): string {
   return rtf.format(0, 'second');
 }
 
-/** Version history: pick two versions, see what changed per endpoint (or the text diff), and restore. */
+// The modifier that adds a second version, as the user's keyboard labels it.
+const MOD_KEY = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl';
+
+type View = 'summary' | 'yaml';
+
+/** Version history: click a version to see what it changed, ⌘/Ctrl-click a second one to compare
+ *  the two, and restore. */
 export function History({
   projectId,
   path,
@@ -57,6 +66,7 @@ export function History({
   dirty: boolean;
   editorVersion: number; // the version the editor is on → marked "current" (may lag the server head)
   focus: { base: number; target: number } | null; // jump to a specific comparison (e.g. from a conflict)
+  /** A restore rewrote the file. Absent: no Restore button. */
   onRestored?: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -66,25 +76,30 @@ export function History({
   const head = versions.data?.currentVersion ?? 0;
   // A failed read shows no versions at all: a list that may be another file's is worse than none.
   const versionList = versions.status === 'error' ? [] : versions.data?.versions;
-  const [target, setTarget] = useState<number | null>(null); // version being inspected (right side)
-  const [base, setBase] = useState<number | 'prev'>('prev'); // compare against (left side)
+  // One version: it against the one before. Two: the older is the base, whatever order they were picked in.
+  const [selected, setSelected] = useState<number[]>([]);
   const [baseText, setBaseText] = useState<string | null>(null);
   const [targetText, setTargetText] = useState<string | null>(null);
-  // 'failed' = the changelog read failed; the text diff still shows, with a line saying so.
+  // 'failed' = the changelog read failed; the text diff still shows.
   const [changes, setChanges] = useState<BreakingReport | 'failed' | null>(null);
   const [expandAll, setExpandAll] = useState(false);
-  const [fileDiff, setFileDiff] = useState(false); // the whole-file text diff instead of the changelog
+  const [view, setView] = useState<View>('summary');
+  // Until the user picks a tab, each comparison opens on the summary if it has one, else on the YAML.
+  const viewPicked = useRef(false);
   const act = useBusy();
   const [comparing, setComparing] = useState(false); // a base→target fetch is in flight
+  const split = useDefaultLayout({ id: 'history-split', storage: localStorage });
+  const rows = useRef(new Map<number, HTMLButtonElement>());
 
-  const baseNo = target != null ? (base === 'prev' ? target - 1 : base) : 0;
+  const target = selected.length ? Math.max(...selected) : null;
+  const baseNo = target == null ? 0 : selected.length === 2 ? Math.min(...selected) : target - 1;
   const hasBase = target != null && baseNo >= 1;
 
   // Each answer re-seeds the comparison — unless an external request already set it.
   useEffect(() => {
     if (versions.status === 'loading' || focusApplied.current) return;
-    setTarget(versions.status === 'error' ? null : versions.data?.currentVersion || null); // default: the latest save
-    setBase('prev');
+    const latest = versions.status === 'error' ? 0 : (versions.data?.currentVersion ?? 0);
+    setSelected(latest ? [latest] : []); // default: the latest save
   }, [versions.status, versions.data]);
 
   // A new file resets the "did an external request set the comparison?" latch.
@@ -96,9 +111,13 @@ export function History({
   useEffect(() => {
     if (!focus) return;
     focusApplied.current = true;
-    setBase(focus.base);
-    setTarget(focus.target);
+    setSelected([focus.base, focus.target]);
   }, [focus]);
+
+  // A comparison set from outside the list may sit below its fold.
+  useEffect(() => {
+    if (target != null) rows.current.get(target)?.scrollIntoView({ block: 'nearest' });
+  }, [target, versions.data]);
 
   // Fetch both sides + the changelog whenever the base→target selection changes.
   useEffect(() => {
@@ -128,13 +147,33 @@ export function History({
       });
     api
       .changelog(projectId, baseNo, target, path)
-      .then((r) => live && setChanges(r))
-      .catch(() => live && setChanges('failed'))
+      .then((r) => {
+        if (!live) return;
+        setChanges(r);
+        if (!viewPicked.current) setView(r.available && !r.unsupported ? 'summary' : 'yaml');
+      })
+      .catch(() => {
+        if (!live) return;
+        setChanges('failed');
+        if (!viewPicked.current) setView('yaml');
+      })
       .finally(() => live && setComparing(false));
     return () => {
       live = false;
     };
   }, [projectId, path, target, baseNo, hasBase]);
+
+  const pick = (n: number, adding: boolean) =>
+    setSelected((s) => {
+      if (!adding) return [n];
+      if (s.includes(n)) return s.length > 1 ? s.filter((x) => x !== n) : s;
+      return s.length < 2 ? [...s, n] : [s[0], n];
+    });
+
+  const pickView = (v: View) => {
+    viewPicked.current = true;
+    setView(v);
+  };
 
   const restore = async (n: number) => {
     const message = dirty ? t('restoreConfirmDirty') : '';
@@ -147,121 +186,139 @@ export function History({
     });
   };
 
-  const olderThanTarget = (versionList ?? []).filter((v) => target != null && v.versionNo < target);
+  const single = selected.length === 1;
   const semantic = changes != null && changes !== 'failed' && changes.available && !changes.unsupported;
-  // The text diff is the fallback when there is no semantic one, and a choice otherwise.
-  const showText = changes != null && (!semantic || fileDiff);
+  const noSummary =
+    changes === 'failed'
+      ? t('diffSemanticFailed')
+      : changes?.unsupported
+        ? t('diffMultiFile')
+        : changes && !changes.available
+          ? t('oasdiffMissing')
+          : null;
 
   return (
     <div className="flex h-full flex-col">
       {act.error && (
         <div className="border-b border-delete bg-delete/10 px-3 py-2 text-[13px] text-delete">{act.error.text}</div>
       )}
-      {/* version list (spine) — click a row to inspect it */}
-      <div className="max-h-44 overflow-auto border-b border-border">
-        {versionList === undefined && <SkeletonRows rows={3} height="h-7" className="p-3" />}
-        {versionList?.length === 0 && <p className="p-3 text-[14px] text-muted">—</p>}
-        {(versionList ?? []).map((v) => (
-          <button
-            key={v.versionNo}
-            onClick={() => {
-              setTarget(v.versionNo);
-              setBase('prev');
-            }}
-            className={cn(
-              'flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] hover:bg-raised',
-              target === v.versionNo && 'bg-raised',
-            )}
-          >
-            <span className="w-8 shrink-0 font-mono text-text">v{v.versionNo}</span>
-            <span className="truncate text-muted">{authorLabel(v, t)}</span>
-            {v.versionNo === editorVersion && (
-              <span className="shrink-0 rounded-full bg-border px-1.5 py-0.5 text-[10px] text-muted">
-                {t('current')}
-              </span>
-            )}
-            <span className="ml-auto shrink-0 whitespace-nowrap text-faint">{relTime(v.createdAt, i18n.language)}</span>
-          </button>
-        ))}
-      </div>
-
-      {target == null ? null : (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {/* compare controls */}
-          <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-            <span className="text-[12px] text-muted">{t('compareBase')}</span>
-            <select
-              aria-label="compare-base"
-              className="h-7 rounded-md border border-border bg-bg px-1.5 text-[12px] text-text outline-none focus:border-brand"
-              value={base}
-              onChange={(e) => setBase(e.target.value === 'prev' ? 'prev' : Number(e.target.value))}
-            >
-              <option value="prev">{t('comparePrev')}</option>
-              {olderThanTarget.map((v) => (
-                <option key={v.versionNo} value={v.versionNo}>
-                  v{v.versionNo}
-                </option>
-              ))}
-            </select>
-            <span className="font-mono text-[12px] text-faint">
-              {hasBase ? `v${baseNo}` : '—'} → v{target}
-            </span>
-            {hasBase && semantic && (
+      <Group
+        orientation="vertical"
+        className="min-h-0 flex-1"
+        defaultLayout={split.defaultLayout}
+        onLayoutChanged={split.onLayoutChanged}
+      >
+        {/* touch-auto!: the library sets touch-action pan-x on a vertical group's panels, which
+            would stop a finger scrolling them. */}
+        <Panel id="history-versions" defaultSize="30%" minSize="64px" className="touch-auto!">
+          {versionList === undefined && <SkeletonRows rows={3} height="h-7" className="p-3" />}
+          {versionList?.length === 0 && <p className="p-3 text-[14px] text-muted">—</p>}
+          {(versionList ?? []).map((v) => {
+            const role =
+              v.versionNo === target ? 'target' : hasBase && !single && v.versionNo === baseNo ? 'base' : null;
+            return (
               <button
-                className="text-[12px] text-muted underline-offset-2 hover:text-text hover:underline"
-                onClick={() => setFileDiff((x) => !x)}
+                key={v.versionNo}
+                ref={(el) => {
+                  if (el) rows.current.set(v.versionNo, el);
+                  else rows.current.delete(v.versionNo);
+                }}
+                aria-pressed={role != null}
+                onClick={(e) => pick(v.versionNo, e.metaKey || e.ctrlKey)}
+                className={cn(
+                  'flex w-full items-center gap-2 border-l-2 border-transparent px-3 py-2 text-left text-[13px] hover:bg-raised',
+                  role === 'target' && 'border-post bg-post/15 hover:bg-post/20',
+                  role === 'base' && 'border-delete bg-delete/15 hover:bg-delete/20',
+                )}
               >
-                {fileDiff ? t('showChanges') : t('showFileDiff')}
-              </button>
-            )}
-            {showText && (
-              <button
-                className="text-[12px] text-muted underline-offset-2 hover:text-text hover:underline"
-                onClick={() => setExpandAll((x) => !x)}
-              >
-                {expandAll ? t('diffOnlyChanged') : t('diffAll')}
-              </button>
-            )}
-            <div className="flex-1" />
-            {onRestored && target < head && (
-              <Button size="sm" busy={act.busy === 'restore'} onClick={() => void restore(target)}>
-                {t('restoreTo', { v: target })}
-              </Button>
-            )}
-          </div>
-
-          {/* one line of counts: what the changelog holds, and why it is missing when it is */}
-          {hasBase && changes && (
-            <div className="border-b border-border px-3 py-1.5 text-[12px]">
-              {changes === 'failed' ? (
-                <span className="text-delete">{t('diffSemanticFailed')}</span>
-              ) : changes.unsupported ? (
-                <span className="text-faint">{t('diffMultiFile')}</span>
-              ) : !changes.available ? (
-                <span className="text-faint">{t('oasdiffMissing')}</span>
-              ) : changes.errorCount + changes.warnCount === 0 ? (
-                <span className="text-post">✓ {t('breakingNone')}</span>
-              ) : (
-                <span className="text-put">
-                  ⚠ {t('errors', { count: changes.errorCount })} · {t('warnings', { count: changes.warnCount })}
+                <span className="w-8 shrink-0 font-mono text-text">v{v.versionNo}</span>
+                <span className="truncate text-muted">{authorLabel(v, t)}</span>
+                {v.versionNo === editorVersion && (
+                  <span className="shrink-0 rounded-full bg-border px-1.5 py-0.5 text-[10px] text-muted">
+                    {t('current')}
+                  </span>
+                )}
+                <span className="ml-auto shrink-0 whitespace-nowrap text-faint">
+                  {relTime(v.createdAt, i18n.language)}
                 </span>
-              )}
-            </div>
-          )}
+              </button>
+            );
+          })}
+        </Panel>
+        <ResizeHandle orientation="vertical" />
+        <Panel id="history-compare" minSize="120px" className="flex flex-col touch-auto!">
+          {target != null && (
+            <>
+              <div className="flex items-center gap-2.5 border-b border-border px-3 py-2">
+                <span aria-label="compare-pair" className="shrink-0 font-mono text-[12px]">
+                  {hasBase && (
+                    <>
+                      <span className="text-delete">v{baseNo}</span>
+                      <span className="text-faint"> → </span>
+                    </>
+                  )}
+                  <span className="text-post">v{target}</span>
+                </span>
+                {single && (
+                  <span className="truncate text-[11px] text-faint">{t('compareHint', { key: MOD_KEY })}</span>
+                )}
+                <div className="flex-1" />
+                {onRestored && single && target < head && (
+                  <Button size="sm" busy={act.busy === 'restore'} onClick={() => void restore(target)}>
+                    {t('restoreTo', { v: target })}
+                  </Button>
+                )}
+              </div>
 
-          {!hasBase ? (
-            <p className="px-3 py-2 text-[12px] text-faint">{t('diffNoBase')}</p>
-          ) : comparing ? (
-            <PaneLoading className="py-10" />
-          ) : changes == null ? null : showText ? (
-            baseText == null || targetText == null ? null : (
-              <DiffPane base={baseText} target={targetText} expandAll={expandAll} />
-            )
-          ) : (
-            <HistoryChanges changes={changes.changes} baseText={baseText} targetText={targetText} />
+              {!hasBase ? (
+                <p className="px-3 py-2 text-[12px] text-faint">{t('diffNoBase')}</p>
+              ) : (
+                <>
+                  <div role="tablist" className="flex h-9 shrink-0 items-stretch gap-1 border-b border-border px-1">
+                    <TabButton active={view === 'summary'} onClick={() => pickView('summary')}>
+                      {t('historySummary')}
+                    </TabButton>
+                    <TabButton active={view === 'yaml'} onClick={() => pickView('yaml')}>
+                      YAML
+                    </TabButton>
+                    <div className="flex-1" />
+                    {!comparing && view === 'summary' && semantic && (
+                      <span className="self-center pr-2 text-[12px] whitespace-nowrap">
+                        {changes.errorCount + changes.warnCount === 0 ? (
+                          <span className="text-post">✓ {t('breakingNone')}</span>
+                        ) : (
+                          <span className="text-put">⚠ {breakingLabel(t, changes.errorCount, changes.warnCount)}</span>
+                        )}
+                      </span>
+                    )}
+                    {view === 'yaml' && (
+                      <button
+                        className="self-center pr-2 text-[12px] whitespace-nowrap text-muted underline-offset-2 hover:text-text hover:underline"
+                        onClick={() => setExpandAll((x) => !x)}
+                      >
+                        {expandAll ? t('diffCollapse') : t('diffExpandAll')}
+                      </button>
+                    )}
+                  </div>
+                  {comparing ? (
+                    <PaneLoading className="py-10" />
+                  ) : changes == null ? null : view === 'yaml' ? (
+                    baseText == null || targetText == null ? null : (
+                      <DiffPane base={baseText} target={targetText} expandAll={expandAll} />
+                    )
+                  ) : semantic ? (
+                    <HistoryChanges changes={changes.changes} baseText={baseText} targetText={targetText} />
+                  ) : (
+                    <p className={cn('px-3 py-2 text-[12px]', changes === 'failed' ? 'text-delete' : 'text-faint')}>
+                      {noSummary}
+                    </p>
+                  )}
+                </>
+              )}
+            </>
           )}
-        </div>
-      )}
+        </Panel>
+      </Group>
     </div>
   );
 }
