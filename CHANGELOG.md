@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.3.0](https://github.com/iamjava-com/apione-studio/compare/v1.2.2...v1.3.0) (2026-12-04)
+
+
+### Features
+
+* endpoint docs drawn in the app, with Markdown and a try-it panel ([#42](https://github.com/iamjava-com/apione-studio/issues/42)) ([e07df06](https://github.com/iamjava-com/apione-studio/commit/e07df06478e690d2b57a1fa5551d1490e942970d))
+* endpoint stages are visible to every role, set from the header ([#43](https://github.com/iamjava-com/apione-studio/issues/43)) ([440fc1a](https://github.com/iamjava-com/apione-studio/commit/440fc1abeec6106516c0a1aad48a6ab3bd9043fc))
+* endpoint-centric workspace replaces the Design/Mock/Docs modes ([#41](https://github.com/iamjava-com/apione-studio/issues/41)) ([3b800de](https://github.com/iamjava-com/apione-studio/commit/3b800de0dd6ec16b71e00d481067e6c5d56dd7a2))
+* redesign the history compare panel ([#46](https://github.com/iamjava-com/apione-studio/issues/46)) ([bf2d9cb](https://github.com/iamjava-com/apione-studio/commit/bf2d9cb1fc7218820f8ca8595e43902c1bb992b7))
+* viewers and testers can read the version history ([#45](https://github.com/iamjava-com/apione-studio/issues/45)) ([b5ee203](https://github.com/iamjava-com/apione-studio/commit/b5ee203cf217ba6b746a39b53eca2dc92c1024db))
+
+
+### Bug Fixes
+
+* **deps:** patch cross-spawn, minimatch and brace-expansion ([#50](https://github.com/iamjava-com/apione-studio/issues/50)) ([e9f6f7e](https://github.com/iamjava-com/apione-studio/commit/e9f6f7e12c0cbabe13c6f4ad6d293895beec07f8))
+* **deps:** upgrade Scalar to 1.86 ([#51](https://github.com/iamjava-com/apione-studio/issues/51)) ([e7d21e0](https://github.com/iamjava-com/apione-studio/commit/e7d21e07340d492f52115e32e4d29a2909c1eda1))
+* dragged outline and history widths survive a mode switch ([#38](https://github.com/iamjava-com/apione-studio/issues/38)) ([2f4f804](https://github.com/iamjava-com/apione-studio/commit/2f4f80419de9b507f4459b1c69f4f65798d2f0a9))
+* keep the session token out of scripted mocks ([#48](https://github.com/iamjava-com/apione-studio/issues/48)) ([d441a83](https://github.com/iamjava-com/apione-studio/commit/d441a83787cec79e9538da72a65b188b717df9c1))
+* render descriptions through GitHub's HTML allowlist ([#49](https://github.com/iamjava-com/apione-studio/issues/49)) ([6ea383c](https://github.com/iamjava-com/apione-studio/commit/6ea383ccfcebf221b64ba02a29ef040ef4d878e6))
+* switching a mock to auto asks before dropping its unsaved code ([#44](https://github.com/iamjava-com/apione-studio/issues/44)) ([45dabc1](https://github.com/iamjava-com/apione-studio/commit/45dabc105075930ed68add8484b1724a00c38733))
+
+
+### Performance Improvements
+
+* the outline stays smooth at 5,000 endpoints ([#40](https://github.com/iamjava-com/apione-studio/issues/40)) ([bcf36c6](https://github.com/iamjava-com/apione-studio/commit/bcf36c6889a5210f2b49e14a6a9b2321a5516e2f))
+
 ## [1.2.2](https://github.com/iamjava-com/apione-studio/compare/v1.2.1...v1.2.2) (2026-11-30)
 
 
