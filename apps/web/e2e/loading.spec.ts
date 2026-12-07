@@ -49,3 +49,47 @@ test('a list that is still on its way shows a placeholder, not an empty list', a
   await expect(dialog.locator('[aria-busy]')).toBeVisible();
   await expect(dialog.locator('[aria-busy]')).toHaveCount(0);
 });
+
+// Until the spec is read there is nothing to save: no unsaved dot, no Save or Reset, no stand-in
+// that reads as an empty spec, and leaving does not ask to discard anything.
+test('a spec still on its way is loading, not unsaved', async ({ page }) => {
+  await authenticate(page);
+  await createProject(page, `E2E Spec Loading ${Date.now()}`);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
+  const url = page.url();
+
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('**/api/projects/*/files/*', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    await held;
+    return route.continue().catch(() => {}); // the page that asked has been left by then
+  });
+
+  await page.goto(url);
+  const loading = page.getByLabel('pane-skeleton');
+  await expect(page.getByLabel('tab-edit')).toBeVisible();
+  await expect(page.getByLabel('changed-edit')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^(Save|Reset)$/ })).toHaveCount(0);
+  await expect(page.getByLabel('toggle-history')).toHaveCount(0);
+  await expect(loading).toBeVisible();
+
+  await page.getByLabel('tab-docs').click();
+  await expect(loading).toBeVisible();
+  await expect(page.getByText(msg('docsEmptyHint'))).toHaveCount(0);
+
+  await page.getByLabel('tab-source').click();
+  await expect(loading).toBeVisible();
+
+  await page.getByLabel(msg('navHome')).click();
+  await expect(page.getByText(msg('unsavedLeave'))).toHaveCount(0);
+  await expect(page.getByLabel('New project', { exact: true })).toBeVisible();
+
+  await page.unroute('**/api/projects/*/files/*');
+  release();
+  await page.goto(url);
+  await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await expect(page.getByLabel('changed-edit')).toHaveCount(0);
+  await expect(loading).toHaveCount(0);
+});

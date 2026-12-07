@@ -26,3 +26,22 @@ export function SkeletonRows({
     </Delayed>
   );
 }
+
+const LINES = ['h-5 w-1/3', 'w-full', 'w-5/6', 'w-11/12', 'w-2/3', 'w-full', 'w-3/4', 'w-1/2'];
+
+/** A pane's stand-in while its content is read: lines of text, not any one view's layout, since
+ *  what arrives depends on the selection. The box shows at once and covers what is under it; the
+ *  lines only past the flash threshold. */
+export function PaneSkeleton({ className }: { className?: string }) {
+  return (
+    <div aria-busy aria-label="pane-skeleton" className={cn('overflow-hidden p-6', className)}>
+      <Delayed>
+        <div className="max-w-[880px] space-y-3">
+          {LINES.map((w, i) => (
+            <Skeleton key={i} className={cn('h-4', w)} />
+          ))}
+        </div>
+      </Delayed>
+    </div>
+  );
+}

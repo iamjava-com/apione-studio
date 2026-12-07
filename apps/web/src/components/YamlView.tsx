@@ -131,7 +131,7 @@ export function YamlView({
           fontFamily: EDITOR_FONT,
         }}
       />
-      {!ready && <EditorPlaceholder />}
+      {(!ready || !file.loaded) && <EditorPlaceholder />}
     </div>
   );
 }

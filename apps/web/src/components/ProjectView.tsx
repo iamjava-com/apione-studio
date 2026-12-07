@@ -25,6 +25,7 @@ import { useConfirm } from './ConfirmProvider';
 import { ErrorBoundary } from './ErrorBoundary';
 import { PaneLoading } from './ui/pane-loading';
 import { EditorPlaceholder } from './ui/editor-placeholder';
+import { PaneSkeleton } from './ui/skeleton';
 import { lazyView } from '../lib/lazy-view';
 // Type only: erased, so the editor's chunk still loads on first use.
 import type { YamlViewHandle } from './YamlView';
@@ -85,6 +86,8 @@ export function ProjectView({
   // The one live spec file, shared by the outline and every tab.
   const file = useSpecFile(project.id, activePath, refresh, project.name);
   const { doc: liveDoc, state: liveDocState } = useWorkspaceDoc(file);
+  // A failed read stays unloaded; its error is the banner's, not a placeholder that never ends.
+  const specPending = !file.loaded && !file.error;
 
   useRevisit(file.sync);
 
@@ -204,7 +207,8 @@ export function ProjectView({
         tab={tab}
         onTab={setTab}
         save={
-          canWrite && (
+          canWrite &&
+          file.loaded && (
             <SaveControls
               file={file}
               changed={changed}
@@ -254,11 +258,13 @@ export function ProjectView({
                   <FormView file={file} selection={selection} onSelect={select} />
                 </PendingEditsProvider>
               ) : (
-                <PaneLoading />
+                specPending && <PaneSkeleton className="h-full" />
               ))}
             {tab === 'docs' &&
-              // Text mode outside the YAML tab means the YAML did not parse: the doc is stale.
-              (file.mode === 'text' ? (
+              (!file.loaded ? (
+                specPending && <PaneSkeleton className="h-full" />
+              ) : file.mode === 'text' ? (
+                // Text mode outside the YAML tab means the YAML did not parse: the doc is stale.
                 <p className="p-4 text-[14px] text-muted">{t('yamlUnparsable')}</p>
               ) : (
                 <DocsView doc={doc} selection={selection} onSelect={select} projectId={project.id} graph={graph} />
