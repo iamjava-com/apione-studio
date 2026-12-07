@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.1](https://github.com/iamjava-com/apione-studio/compare/v1.3.0...v1.3.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* keep unsaved edits when the project is renamed ([#55](https://github.com/iamjava-com/apione-studio/issues/55)) ([b7b4d88](https://github.com/iamjava-com/apione-studio/commit/b7b4d88bb25b155416eb0b02dfa2456c514849e5))
+* show a loading state, not unsaved changes, while a spec loads ([#54](https://github.com/iamjava-com/apione-studio/issues/54)) ([8649b57](https://github.com/iamjava-com/apione-studio/commit/8649b57e1bd68f7e10493e182728750b25f5c8f9))
+
 ## [1.3.0](https://github.com/iamjava-com/apione-studio/compare/v1.2.2...v1.3.0) (2026-12-04)
 
 
