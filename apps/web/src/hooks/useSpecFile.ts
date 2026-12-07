@@ -57,7 +57,9 @@ export interface SpecFile {
   syncRev: number;
   version: number;
   isNew: boolean;
-  dirty: boolean; // differs from the last saved version (or the file is new)
+  /** Differs from the last saved version, or the file is new. False until loaded: a read in
+   *  flight replaces whatever is in memory. */
+  dirty: boolean;
   /** What the server holds for this file, as last read or written; null until there is any. */
   saved: string | null;
   loaded: boolean;
@@ -115,11 +117,12 @@ export function useSpecFile(projectId: string, path: string, onSaved?: () => voi
   const [syncRev, setSyncRev] = useState(0);
 
   const isDirty = useCallback(() => {
+    if (!loadedRef.current) return false;
     if (savedRef.current === null) return true;
     return modeRef.current === 'doc'
       ? docRef.current.rev !== savedRevRef.current
       : textRef.current !== savedRef.current;
-  }, [savedRef, modeRef, docRef, savedRevRef, textRef]);
+  }, [loadedRef, savedRef, modeRef, docRef, savedRevRef, textRef]);
 
   const serialize = useCallback(
     () => (modeRef.current === 'doc' && docRef.current.doc ? YAML.stringify(docRef.current.doc) : textRef.current),
@@ -351,7 +354,8 @@ export function useSpecFile(projectId: string, path: string, onSaved?: () => voi
     setStatus('idle');
   }, [savedContent, adopt, versionRef]);
 
-  const dirty = savedContent === null || (mode === 'doc' ? docState.rev !== savedRev : text !== savedContent);
+  const dirty =
+    loaded && (savedContent === null || (mode === 'doc' ? docState.rev !== savedRev : text !== savedContent));
 
   return {
     mode,
