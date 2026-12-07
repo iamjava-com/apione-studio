@@ -125,6 +125,34 @@ test('rename a project from Settings', async ({ page }) => {
   await expect(page.getByText(renamed).first()).toBeVisible();
 });
 
+test('renaming a project keeps unsaved edits and does not read the spec again', async ({ page }) => {
+  await authenticate(page);
+  await createProject(page, `Rename Keep ${Date.now()}`);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(msg('saved', { version: 1 }))).toBeVisible();
+  await page.getByLabel('Title').fill('Edited, unsaved');
+  await expect(page.getByLabel('changed-edit')).toBeVisible();
+
+  let reads = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'GET' && /\/api\/projects\/[^/]+\/files\/./.test(r.url())) reads += 1;
+  });
+  const renamed = `Renamed Keep ${Date.now()}`;
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('project-name').fill(renamed);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText(renamed).first()).toBeVisible();
+  // The render that shows the name has committed; one frame later its effects have run, and any
+  // read they start is already on the wire.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
+
+  expect(reads).toBe(0);
+  await expect(page.getByLabel('Title')).toHaveValue('Edited, unsaved');
+  await expect(page.getByLabel('changed-edit')).toBeVisible();
+});
+
 // Duplicate lives on the project card (hover-revealed); it clones the spec into a "… copy".
 test('duplicate a project from the list', async ({ page }) => {
   await authenticate(page);
