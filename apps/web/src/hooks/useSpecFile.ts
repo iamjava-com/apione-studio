@@ -227,6 +227,12 @@ export function useSpecFile(projectId: string, path: string, onSaved?: () => voi
   // name and version — which the next save would then write.
   const loadTicket = useRef(0);
   const savingRef = useRef(false);
+  // Read when a starter is built, never a reason to load again: renaming the project would reload
+  // the file and drop the edits in memory.
+  const titleRef = useRef(title);
+  useEffect(() => {
+    titleRef.current = title;
+  });
 
   // `quiet` keeps `loaded` true for the swap: the Form renders nothing while unloaded, so a
   // background reload would otherwise blank the editor out from under someone who is reading it.
@@ -248,7 +254,7 @@ export function useSpecFile(projectId: string, path: string, onSaved?: () => voi
         .catch((e: unknown) => {
           if (!current()) return;
           if (e instanceof ApiError && e.status === 404) {
-            adopt(starterSpec(title), null, 0); // never saved → dirty, so the starter can be created
+            adopt(starterSpec(titleRef.current), null, 0); // never saved → dirty, so the starter can be created
             setIsNew(true);
             putLoaded(true);
           } else {
@@ -256,7 +262,7 @@ export function useSpecFile(projectId: string, path: string, onSaved?: () => voi
           }
         });
     },
-    [projectId, path, title, adopt, putLoaded],
+    [projectId, path, adopt, putLoaded],
   );
   const load = useCallback(() => runLoad(false), [runLoad]);
 
